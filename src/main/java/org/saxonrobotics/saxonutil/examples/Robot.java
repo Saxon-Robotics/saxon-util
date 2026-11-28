@@ -5,7 +5,6 @@
 package org.saxonrobotics.saxonutil.examples;
 
 import org.littletonrobotics.junction.LoggedRobot;
-import org.saxonrobotics.saxonutil.lib.subsystems.SubsystemManager;
 import org.wpilib.command3.Scheduler;
 
 /**
@@ -59,18 +58,14 @@ public class Robot extends LoggedRobot {
 
   /** This function is called once when the robot is disabled. */
   @Override
-  public void disabledInit() {
-    SubsystemManager.getInstance().disable();
-  }
+  public void disabledInit() {}
 
   /** This function is called periodically when disabled. */
   @Override
   public void disabledPeriodic() {}
 
   @Override
-  public void disabledExit() {
-    SubsystemManager.getInstance().enable();
-  }
+  public void disabledExit() {}
 
   /** This function is called once when utility mode is enabled. */
   @Override

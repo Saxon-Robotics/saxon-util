@@ -5,8 +5,8 @@ import lombok.Getter;
 import org.littletonrobotics.junction.Logger;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIO;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIOInputsAutoLogged;
-import org.wpilib.util.Alert;
 import org.wpilib.units.measure.Angle;
+import org.wpilib.util.Alert;
 
 public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> {
   protected final String name;

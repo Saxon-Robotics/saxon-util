@@ -1,10 +1,8 @@
 package org.saxonrobotics.saxonutil.lib.io.hid;
 
 import java.util.*;
-import lombok.Setter;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.button.CommandGenericHID;
-import org.wpilib.command3.button.CommandNiDsXboxController;
 import org.wpilib.command3.button.CommandXboxController;
 import org.wpilib.driverstation.GenericHID;
 

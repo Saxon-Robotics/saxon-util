@@ -90,10 +90,7 @@ public class ExampleConstants {
           .apply(
               /* this motor will use the absolute encoder attached to
               the SPARK MAX data port */
-              new AbsoluteEncoderConfig()
-                  .inverted(false)
-                  .zeroOffset(0.102839)
-                  .rangeOffset(0.2));
+              new AbsoluteEncoderConfig().inverted(false).zeroOffset(0.102839).rangeOffset(0.2));
 
   public static final CANcoderConfiguration PIVOT_ENCODER_CONFIG =
       new CANcoderConfiguration()

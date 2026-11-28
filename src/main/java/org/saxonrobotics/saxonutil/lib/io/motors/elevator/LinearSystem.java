@@ -109,7 +109,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
   public static class Builder {
     private final String name;
     private final LinearSystemIO io;
-    private EncoderIO encoderIO = inputs -> {};
+    private EncoderIO encoderIO = ignored -> {};
     private BooleanSupplier brakeMode = () -> true;
     private Function<Distance, Angle> distanceToAngle;
     private Function<Angle, Distance> angleToDistance;

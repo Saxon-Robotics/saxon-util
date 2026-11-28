@@ -3,6 +3,8 @@ package org.saxonrobotics.saxonutil.lib.subsystems;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.Getter;
+import org.saxonrobotics.saxonutil.lib.commands.Commands;
+import org.wpilib.command3.button.RobotModeTriggers;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
 
@@ -31,6 +33,12 @@ public class SubsystemManager {
 
   private final Set<Subsystem> subsystems = new HashSet<>();
 
+  private SubsystemManager() {
+    RobotModeTriggers.disabled()
+        .onTrue(Commands.Unnamed.runOnce(this::disable))
+        .onFalse(Commands.Unnamed.runOnce(this::enable));
+  }
+
   public void registerSubsystem(Subsystem... subsystems) {
     for (Subsystem subsystem : subsystems) {
       if (subsystem == null || this.subsystems.contains(subsystem)) {
@@ -42,18 +50,18 @@ public class SubsystemManager {
 
   /**
    * Updates the {@link SubsystemManager#robotEnabled} flag to enabled and runs all subsystem enable
-   * logic. Call this in your robot's {@code disabledExit()} method.
+   * logic.
    */
-  public void enable() {
+  private void enable() {
     robotEnabled = true;
     subsystems.forEach(Subsystem::enable);
   }
 
   /**
    * Updates the {@link SubsystemManager#robotEnabled} flag to disabled and runs all subsystem
-   * disable logic. Call this in your robot's {@code disabledInit()} method.
+   * disable logic.
    */
-  public void disable() {
+  private void disable() {
     robotEnabled = false;
     subsystems.forEach(Subsystem::disable);
   }
