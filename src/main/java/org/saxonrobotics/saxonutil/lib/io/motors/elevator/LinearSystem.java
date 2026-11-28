@@ -95,6 +95,10 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
   }
 
   public Distance getHeight() {
+    if (angleToDistance == null) {
+      throw new IllegalStateException(
+          "Drum radius or custom position function must be set in the builder in order to get linear position!");
+    }
     return angleToDistance.apply(getPosition());
   }
 
@@ -113,7 +117,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     private BooleanSupplier brakeMode = () -> true;
     private Function<Distance, Angle> distanceToAngle;
     private Function<Angle, Distance> angleToDistance;
-    private int numStages = 1;
+    private int stages = 1;
     private boolean visualized = false;
 
     /** Create a builder that constructs a {@link LinearSystem}. */
@@ -135,20 +139,16 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     }
 
     /**
-     * Set the number of stages in this elevator. This is important for visualization and correctly
-     * converting between rotational and linear motion.
+     * Set up conversion between rotational and linear motion. This is required to handle linear
+     * positions automatically.
+     *
+     * @param numStages The number of stages in this elevator.
+     * @param drumRadiusMeters The drum radius of this elevator. This is typically the radius of the
+     *     sprocket.
+     * @return The modified {@link Builder} object for method chaining.
      */
-    public Builder setNumStages(int numStages) {
-      this.numStages = numStages;
-      return this;
-    }
-
-    /**
-     * Set the drum radius of this elevator. This is typically the radius of the sprocket, and is
-     * used to convert between rotational and linear motion. In order for the resulting functions to
-     * be accurate, the number of stages must be set using {@link setNumStages(int)}.
-     */
-    public Builder setDrumRadius(double drumRadiusMeters) {
+    public Builder configureMotionConversion(int numStages, double drumRadiusMeters) {
+      this.stages = numStages;
       // don't override if manually set
       if (distanceToAngle == null) {
         distanceToAngle =
@@ -186,11 +186,12 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
      * the final method call in the builder chain.
      */
     public LinearSystem build() {
+      // reset # of stages to 0 so visualizedComponents is empty
       if (!visualized) {
-        numStages = 0;
+        stages = 0;
       }
       return new LinearSystem(
-          name, io, encoderIO, brakeMode, distanceToAngle, angleToDistance, numStages);
+          name, io, encoderIO, brakeMode, distanceToAngle, angleToDistance, stages);
     }
   }
 }

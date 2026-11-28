@@ -60,6 +60,7 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
       tempCritical = true;
       stop();
       tempFault.set(true);
+      tempWarning.set(false);
     } else {
       tempCritical = false;
       tempFault.set(false);

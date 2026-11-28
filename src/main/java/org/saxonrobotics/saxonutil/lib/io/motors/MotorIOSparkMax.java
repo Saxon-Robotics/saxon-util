@@ -1,17 +1,15 @@
 package org.saxonrobotics.saxonutil.lib.io.motors;
 
-import static org.saxonrobotics.saxonutil.dependencies.SparkUtil.tryUntilOk;
+import static org.saxonrobotics.saxonutil.dependencies.SparkUtil.*;
 import static org.wpilib.units.Units.*;
 
-import com.revrobotics.AbsoluteEncoder;
-import com.revrobotics.PersistMode;
-import com.revrobotics.RelativeEncoder;
-import com.revrobotics.ResetMode;
+import com.revrobotics.*;
 import com.revrobotics.spark.SparkClosedLoopController;
 import com.revrobotics.spark.SparkLowLevel;
 import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
+import java.util.function.DoubleSupplier;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
@@ -54,6 +52,11 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
         () ->
             leader.configure(
                 config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
+
+    if (followers.length != followersOpposed.length) {
+      throw new IllegalArgumentException("Every follower motor must have an alignment value!");
+    }
+
     for (int i = 0; i < followers.length; i++) {
       config.follow(leader.getDeviceId(), followersOpposed[i]);
       SparkMax follower = followers[i];
@@ -85,14 +88,20 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   }
 
   private void updateMotorInputs(MotorIO.MotorIOInputs inputs) {
-    inputs.connected = !leader.hasActiveFault().get();
-    inputs.appliedVoltage = leader.getBusVoltage().get() * leader.getAppliedOutput().get();
-    inputs.statorCurrentAmps = leader.getOutputCurrent().get();
-    inputs.tempCelsius = leader.getMotorTemperature().get();
+    sparkStickyFault = false;
+    ifOk(
+        leader,
+        new DoubleSupplier[] {
+          () -> leader.getAppliedOutput().get(), () -> leader.getBusVoltage().get()
+        },
+        values -> inputs.appliedVoltage = values[0] * values[1]);
+    ifOk(leader, leader::getOutputCurrent, value -> inputs.statorCurrentAmps = value);
+    ifOk(leader, leader::getMotorTemperature, value -> inputs.tempCelsius = value);
+    inputs.connected = !sparkStickyFault;
 
     for (int i = 0; i < followers.length; i++) {
-      inputs.followerConnected[i] = !followers[i].hasActiveFault().get();
       inputs.followerTempCelsius[i] = followers[i].getMotorTemperature().get();
+      inputs.followerConnected[i] = followers[i].getLastError() == REVLibError.kOk;
     }
   }
 
@@ -174,8 +183,8 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   public EncoderIO getAbsoluteEncoder() {
     AbsoluteEncoder encoder = leader.getAbsoluteEncoder();
     return inputs -> {
-      inputs.connected = !leader.hasActiveFault().get();
       inputs.absolutePosition = Rotations.of(encoder.getPosition().get());
+      inputs.connected = leader.getLastError() == REVLibError.kOk;
     };
   }
 }

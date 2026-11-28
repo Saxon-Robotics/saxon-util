@@ -80,9 +80,13 @@ public final class RumbleUtil {
       if (active.isTriggerRumble) {
         driverController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, active.left);
         driverController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, active.right);
+        driverController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);
+        driverController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, 0.0);
       } else {
         driverController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, active.left);
         driverController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, active.right);
+        driverController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, 0.0);
+        driverController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, 0.0);
       }
     } else {
       driverController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);
@@ -102,9 +106,13 @@ public final class RumbleUtil {
       if (active.isTriggerRumble) {
         operatorController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, active.left);
         operatorController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, active.right);
+        operatorController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);
+        operatorController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, 0.0);
       } else {
         operatorController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, active.left);
         operatorController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, active.right);
+        operatorController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, 0.0);
+        operatorController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, 0.0);
       }
     } else {
       operatorController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);

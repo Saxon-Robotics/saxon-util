@@ -146,7 +146,8 @@ public class GuitarHeroController {
    * will be true when the axis value is greater than {@code threshold}.
    *
    * @param threshold the minimum axis value for the returned {@link Trigger} to be true. This value
-   *     should be in the range [-1, 1] where -1 is the unpressed state of the axis.
+   *     should be in the range [-1, 1] where -1 is the unpressed state of the axis. On this
+   *     particular controller, the lower bound is 0.19.
    * @return a Trigger instance that is true when the tilt's axis exceeds the provided threshold,
    *     attached to the {@link Scheduler#getDefaultEventLoop() default scheduler button loop}.
    */

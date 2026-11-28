@@ -19,6 +19,7 @@ import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIOSim;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.Roller;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIOSim;
+import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIO;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIOCANcoder;
 import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
 import org.wpilib.hardware.bus.CANPort;
@@ -26,9 +27,14 @@ import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.SingleJointedArmSim;
 
 public class Example extends Subsystem {
-  private final Roller roller;
-  private final Pivot pivot;
-  private final LinearSystem elevator;
+  private final Roller talonRoller;
+  private final Roller sparkRoller;
+
+  private final Pivot talonPivot;
+  private final Pivot sparkPivot;
+
+  private final LinearSystem talonElevator;
+  private final LinearSystem sparkElevator;
 
   public Example() {
     /* TALON FX (Kraken/Falcon) MOTOR IO EXAMPLES */
@@ -60,11 +66,15 @@ public class Example extends Subsystem {
           case REPLAY -> new RollerIO() {};
         };
     // Pivot with one motor and an absolute encoder
-    EncoderIOCANcoder pivotEncoder =
-        new EncoderIOCANcoder(
-            CANConstants.EXAMPLE_CAN_BUS_1,
-            CANConstants.EXAMPLE_PIVOT_ENCODER,
-            ExampleConstants.PIVOT_ENCODER_CONFIG);
+    EncoderIO pivotEncoder =
+        switch (Constants.currentMode) {
+          case REAL ->
+              new EncoderIOCANcoder(
+                  CANConstants.EXAMPLE_CAN_BUS_1,
+                  CANConstants.EXAMPLE_PIVOT_ENCODER,
+                  ExampleConstants.PIVOT_ENCODER_CONFIG);
+          default -> ignored -> {};
+        };
     PivotIO talonPivotIO =
         switch (Constants.currentMode) {
           case REAL ->
@@ -73,8 +83,9 @@ public class Example extends Subsystem {
                       CANConstants.EXAMPLE_PIVOT_MOTOR,
                       ExampleConstants.PIVOT_TALON_CONFIG)
                   .addCANCoder(
-                      pivotEncoder) /* automatically configures feedback on motor, not needed if
-                                    FeedbackConfigs were manually set */
+                      (EncoderIOCANcoder)
+                          pivotEncoder) /* automatically configures feedback on motor, not needed if
+                                        FeedbackConfigs were manually set */
                   .addControlRequest(new MotionMagicVoltage(0)) // slot 0
                   .addControlRequest(new PositionVoltage(0)) // slot 1
                   .build();
@@ -172,6 +183,11 @@ public class Example extends Subsystem {
                   0);
           case REPLAY -> new PivotIO() {};
         };
+    EncoderIO sparkEncoderIO =
+        switch (Constants.currentMode) {
+          case REAL -> ((MotorIOSparkMax) sparkPivotIO).getAbsoluteEncoder();
+          default -> ignored -> {};
+        };
     // Elevator with one follower motor
     LinearSystemIO sparkElevatorIO =
         switch (Constants.currentMode) {
@@ -198,19 +214,40 @@ public class Example extends Subsystem {
         };
 
     // pass in the motor io objects to their respective mechanisms to finish
-    // this works the same no matter the motor controller type
-    roller = new Roller("ExampleRoller", talonRollerIO);
-    pivot = new Pivot("ExamplePivot", talonPivotIO, pivotEncoder);
-    elevator =
-        new LinearSystem.Builder("ExampleLinearSystem", talonElevatorIO)
-            .setDrumRadius(ExampleConstants.ELEVATOR_DRUM_RADIUS)
+    // as you can see, the final instantiation works the same regardless of hardware
+    talonRoller = new Roller("ExampleTalonRoller", talonRollerIO);
+    sparkRoller = new Roller("ExampleSparkRoller", sparkRollerIO);
+    talonPivot = new Pivot("ExampleTalonPivot", talonPivotIO, pivotEncoder);
+    sparkPivot = new Pivot("ExampleSparkPivot", sparkPivotIO, sparkEncoderIO);
+    talonElevator =
+        new LinearSystem.Builder("ExampleTalonLinearSystem", talonElevatorIO)
+            .configureMotionConversion(1, ExampleConstants.ELEVATOR_DRUM_RADIUS)
+            .build();
+    sparkElevator =
+        new LinearSystem.Builder("ExampleSparkLinearSystem", sparkElevatorIO)
+            .configureMotionConversion(1, ExampleConstants.ELEVATOR_DRUM_RADIUS)
             .build();
 
     // if you wanted to use a SPARK MAX with a CANcoder, you would have to 'seed' the motor's
     // built-in encoder using the CANcoder and then use the built-in encoder for everything else.
     // Example:
-    Pivot sparkPivot =
+    Pivot sparkPivotWithCANCoder =
         new Pivot("SparkMaxPivotWithCANCoder", sparkPivotIO, pivotEncoder); // (your pivot object)
-    sparkPivot.resetPosition(sparkPivot.getAbsolutePosition(true)); // put at end of constructor
+    sparkPivotWithCANCoder.resetPosition(
+        sparkPivotWithCANCoder.getAbsolutePosition(true)); // put at end of constructor
+  }
+
+  @Override
+  public void periodic() {
+    // in your subsystem periodic() method, call the periodic() method of the motor object before
+    // running your logic
+    talonRoller.periodic();
+    sparkRoller.periodic();
+
+    talonPivot.periodic();
+    sparkPivot.periodic();
+
+    talonElevator.periodic();
+    sparkElevator.periodic();
   }
 }

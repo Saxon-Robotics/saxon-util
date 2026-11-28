@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import org.saxonrobotics.saxonutil.dependencies.PhoenixUtil;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
@@ -36,6 +35,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
   private final CoastOut coastRequest = new CoastOut();
   private final StaticBrake brakeRequest = new StaticBrake();
 
+  private final double primarySignalUpdateFreqHz;
   private final StatusSignal<Angle> position;
   private final StatusSignal<AngularVelocity> velocity;
   private final StatusSignal<Voltage> voltage;
@@ -91,14 +91,13 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
       followerTemps[i] = followers[i].getDeviceTemp();
     }
     // Register status signals
-    BaseStatusSignal.setUpdateFrequencyForAll(primarySignalUpdateFreq, position, velocity);
+    this.primarySignalUpdateFreqHz = primarySignalUpdateFreq;
+    velocity.setUpdateFrequency(primarySignalUpdateFreq);
     BaseStatusSignal.setUpdateFrequencyForAll(
         secondarySignalUpdateFreq, voltage, statorCurrent, temp);
     BaseStatusSignal.setUpdateFrequencyForAll(secondarySignalUpdateFreq, followerTemps);
     leader.optimizeBusUtilization(optimizedSignalUpdateFreq);
     ParentDevice.optimizeBusUtilizationForAll(optimizedSignalUpdateFreq, followers);
-    PhoenixUtil.registerSignals(canbus, position, velocity, voltage, statorCurrent, temp);
-    PhoenixUtil.registerSignals(canbus, followerTemps);
     tryUntilOk(5, () -> leader.setPosition(0));
     // Set follower behavior
     if (followers.length != followerAlignments.length) {
@@ -180,11 +179,12 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
   }
 
   private void updateMotorInputs(MotorIOInputs inputs) {
-    inputs.connected = BaseStatusSignal.isAllGood(voltage, statorCurrent, temp);
+    inputs.connected = BaseStatusSignal.refreshAll(velocity, voltage, statorCurrent, temp).isOK();
     inputs.appliedVoltage = voltage.getValueAsDouble();
     inputs.statorCurrentAmps = statorCurrent.getValueAsDouble();
     inputs.tempCelsius = temp.getValueAsDouble();
 
+    BaseStatusSignal.refreshAll(followerTemps);
     for (int i = 0; i < followerTemps.length; i++) {
       inputs.followerConnected[i] = followerTemps[i].getStatus().isOK();
       inputs.followerTempCelsius[i] = followerTemps[i].getValueAsDouble();
@@ -199,16 +199,18 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
 
   @Override
   public void updateInputs(PivotIOInputs inputs) {
+    position.refresh();
     inputs.positionDeg = position.getValue().in(Degrees);
-    inputs.velocityDegPerSec = velocity.getValue().in(DegreesPerSecond);
     updateMotorInputs(inputs);
+    inputs.velocityDegPerSec = velocity.getValue().in(DegreesPerSecond);
   }
 
   @Override
   public void updateInputs(LinearSystemIOInputs inputs) {
+    position.refresh();
     inputs.positionRad = position.getValue().in(Radians);
-    inputs.velocityRadPerSec = velocity.getValue().in(RadiansPerSecond);
     updateMotorInputs(inputs);
+    inputs.velocityRadPerSec = velocity.getValue().in(RadiansPerSecond);
   }
 
   @Override
@@ -308,6 +310,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
             (leader, angle) -> leader.setControl(defaultRequest.withPosition(angle))
           };
     }
+    position.setUpdateFrequency(primarySignalUpdateFreqHz);
     resetPosition = new Notifier(() -> leader.setPosition(angleResetVal.get()));
   }
 

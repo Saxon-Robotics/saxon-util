@@ -6,7 +6,6 @@ import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusSignal;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
 import com.ctre.phoenix6.hardware.CANcoder;
-import org.saxonrobotics.saxonutil.dependencies.PhoenixUtil;
 import org.wpilib.units.measure.Angle;
 
 public class EncoderIOCANcoder implements EncoderIO {
@@ -20,7 +19,6 @@ public class EncoderIOCANcoder implements EncoderIO {
     tryUntilOk(5, () -> cancoder.getConfigurator().apply(config));
     position = cancoder.getAbsolutePosition();
     position.setUpdateFrequency(frequencyHz);
-    PhoenixUtil.registerSignals(canbus, position);
   }
 
   public EncoderIOCANcoder(CANBus canbus, int id, CANcoderConfiguration config) {
@@ -29,7 +27,7 @@ public class EncoderIOCANcoder implements EncoderIO {
 
   @Override
   public void updateInputs(EncoderIOInputs inputs) {
-    inputs.connected = position.getStatus().isOK();
+    inputs.connected = position.refresh().getStatus().isOK();
     inputs.absolutePosition = position.getValue();
   }
 
