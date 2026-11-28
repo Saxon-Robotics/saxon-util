@@ -41,6 +41,7 @@ public class PivotIOSim extends MotorIOSim implements PivotIO {
     sim.setInputVoltage(appliedVoltage);
     sim.update(0.02);
     inputs.positionDeg = Units.radiansToDegrees(sim.getAngle());
+    inputs.velocityDegPerSec = Units.radiansToDegrees(sim.getVelocity());
     inputs.statorCurrentAmps = sim.getCurrentDraw();
   }
 

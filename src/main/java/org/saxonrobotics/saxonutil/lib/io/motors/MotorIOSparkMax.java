@@ -9,7 +9,6 @@ import com.revrobotics.spark.SparkLowLevel;
 import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
-import java.util.function.DoubleSupplier;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
@@ -90,18 +89,17 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   private void updateMotorInputs(MotorIO.MotorIOInputs inputs) {
     sparkStickyFault = false;
     ifOk(
-        leader,
-        new DoubleSupplier[] {
-          () -> leader.getAppliedOutput().get(), () -> leader.getBusVoltage().get()
-        },
-        values -> inputs.appliedVoltage = values[0] * values[1]);
-    ifOk(leader, leader::getOutputCurrent, value -> inputs.statorCurrentAmps = value);
-    ifOk(leader, leader::getMotorTemperature, value -> inputs.tempCelsius = value);
+        values -> inputs.appliedVoltage = values[0] * values[1],
+        leader::getAppliedOutput,
+        leader::getBusVoltage);
+    ifOk(leader::getOutputCurrent, value -> inputs.statorCurrentAmps = value);
+    ifOk(leader::getMotorTemperature, value -> inputs.tempCelsius = value);
     inputs.connected = !sparkStickyFault;
 
     for (int i = 0; i < followers.length; i++) {
-      inputs.followerTempCelsius[i] = followers[i].getMotorTemperature().get();
-      inputs.followerConnected[i] = followers[i].getLastError() == REVLibError.kOk;
+      var temperature = followers[i].getMotorTemperature();
+      inputs.followerTempCelsius[i] = temperature.get();
+      inputs.followerConnected[i] = temperature.isValid();
     }
   }
 
@@ -183,8 +181,11 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   public EncoderIO getAbsoluteEncoder() {
     AbsoluteEncoder encoder = leader.getAbsoluteEncoder();
     return inputs -> {
-      inputs.absolutePosition = Rotations.of(encoder.getPosition().get());
-      inputs.connected = leader.getLastError() == REVLibError.kOk;
+      var position = encoder.getPosition();
+      inputs.connected = position.isValid();
+      if (inputs.connected) {
+        inputs.absolutePosition = Rotations.of(position.get());
+      }
     };
   }
 }
