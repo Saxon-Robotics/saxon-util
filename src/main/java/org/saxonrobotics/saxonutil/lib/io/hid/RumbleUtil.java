@@ -3,7 +3,9 @@ package org.saxonrobotics.saxonutil.lib.io.hid;
 import java.util.*;
 import lombok.Setter;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.command3.button.CommandGenericHID;
 import org.wpilib.command3.button.CommandNiDsXboxController;
+import org.wpilib.command3.button.CommandXboxController;
 import org.wpilib.driverstation.GenericHID;
 
 /**
@@ -27,10 +29,15 @@ public final class RumbleUtil {
     }
   }
 
-  @Setter private static CommandNiDsXboxController driverController;
-  @Setter private static CommandNiDsXboxController operatorController;
+  private static CommandGenericHID driverController;
+  private static CommandGenericHID operatorController;
   private static final PriorityQueue<RumbleRequest> driverRumble = new PriorityQueue<>();
   private static final PriorityQueue<RumbleRequest> operatorRumble = new PriorityQueue<>();
+
+  public static void setControllers(CommandXboxController driver, CommandXboxController operator) {
+    driverController = driver.getHID();
+    operatorController = operator.getHID();
+  }
 
   /** Request driver controller rumble. */
   public static void requestDriverRumble(RumbleRequest request) {

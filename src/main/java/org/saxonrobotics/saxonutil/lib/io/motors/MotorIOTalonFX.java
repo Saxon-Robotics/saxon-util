@@ -21,9 +21,9 @@ import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIOCANcoder;
-import org.wpilib.math.util.Pair;
 import org.wpilib.system.Notifier;
 import org.wpilib.units.measure.*;
+import org.wpilib.util.Pair;
 
 public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearSystemIO {
   private final TalonFX leader;

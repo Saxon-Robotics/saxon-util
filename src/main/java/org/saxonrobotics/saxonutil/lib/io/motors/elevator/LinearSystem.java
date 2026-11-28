@@ -48,10 +48,10 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
       double carriagePosition = angleToDistance.apply(getPosition()).in(Meters);
       for (int i = 0; i < visualizedComponents.length - 1; i++) {
         double stageHeight = carriagePosition * (i + 1) / visualizedComponents.length;
-        visualizedComponents[i] = new Pose3d(0, 0, stageHeight, Rotation3d.kZero);
+        visualizedComponents[i] = new Pose3d(0, 0, stageHeight, Rotation3d.ZERO);
       }
       visualizedComponents[visualizedComponents.length - 1] =
-          new Pose3d(0, 0, carriagePosition, Rotation3d.kZero);
+          new Pose3d(0, 0, carriagePosition, Rotation3d.ZERO);
       Logger.recordOutput(name + "/RobotComponents", visualizedComponents);
     }
   }

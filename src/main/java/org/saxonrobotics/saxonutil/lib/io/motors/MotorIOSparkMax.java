@@ -16,6 +16,7 @@ import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIO;
+import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.units.AngleUnit;
 import org.wpilib.units.AngularVelocityUnit;
 import org.wpilib.units.measure.Angle;
@@ -42,17 +43,17 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   @SuppressWarnings("resource")
   public MotorIOSparkMax(
-      int busID,
+      CANPort canbus,
       int id,
       SparkBaseConfig config,
       AngleUnit positionUnit,
       AngularVelocityUnit velocityUnit,
       int[] followerIds,
       boolean[] followersOpposed) {
-    leader = new SparkMax(busID, id, SparkLowLevel.MotorType.kBrushless);
+    leader = new SparkMax(canbus, id, SparkLowLevel.MotorType.kBrushless);
     followers = new SparkMax[followerIds.length];
     for (int i = 0; i < followers.length; i++) {
-      followers[i] = new SparkMax(busID, followerIds[i], SparkLowLevel.MotorType.kBrushless);
+      followers[i] = new SparkMax(canbus, followerIds[i], SparkLowLevel.MotorType.kBrushless);
     }
 
     tryUntilOk(
@@ -82,12 +83,12 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   }
 
   public MotorIOSparkMax(
-      int busID,
+      CANPort canbus,
       int id,
       SparkBaseConfig config,
       AngleUnit positionUnit,
       AngularVelocityUnit velocityUnit) {
-    this(busID, id, config, positionUnit, velocityUnit, new int[0], new boolean[0]);
+    this(canbus, id, config, positionUnit, velocityUnit, new int[0], new boolean[0]);
   }
 
   public MotorIOSparkMax withPositionControlType(SparkLowLevel.ControlType controlType) {

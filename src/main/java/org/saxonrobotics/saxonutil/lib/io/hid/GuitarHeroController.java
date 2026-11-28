@@ -10,7 +10,7 @@ import org.wpilib.command3.button.CommandGenericHID;
  *
  * @see CommandGenericHID
  */
-public class GuitarHeroController extends CommandGenericHID {
+public class GuitarHeroController {
   /** Represents a digital button on a GuitarHeroController. */
   public enum Button {
     GREEN_FRET(1),
@@ -41,13 +41,24 @@ public class GuitarHeroController extends CommandGenericHID {
     }
   }
 
+  private final CommandGenericHID hid;
+
   /**
    * Construct an instance of a controller.
    *
    * @param port The port index on the Driver Station that the controller is plugged into.
    */
   public GuitarHeroController(int port) {
-    super(port);
+    hid = new CommandGenericHID(port);
+  }
+
+  /**
+   * Get the underlying CommandGenericHID object.
+   *
+   * @return the wrapped CommandGenericHID object
+   */
+  public CommandGenericHID getHID() {
+    return hid;
   }
 
   /**
@@ -58,7 +69,7 @@ public class GuitarHeroController extends CommandGenericHID {
    *     {@link Scheduler#getDefaultEventLoop() default scheduler button loop}.
    */
   public Trigger green() {
-    return button(Button.GREEN_FRET.value);
+    return hid.button(Button.GREEN_FRET.value);
   }
 
   /**
@@ -69,7 +80,7 @@ public class GuitarHeroController extends CommandGenericHID {
    *     {@link Scheduler#getDefaultEventLoop() default scheduler button loop}.
    */
   public Trigger red() {
-    return button(Button.RED_FRET.value);
+    return hid.button(Button.RED_FRET.value);
   }
 
   /**
@@ -80,7 +91,7 @@ public class GuitarHeroController extends CommandGenericHID {
    *     {@link Scheduler#getDefaultEventLoop() default scheduler button loop}.
    */
   public Trigger yellow() {
-    return button(Button.YELLOW_FRET.value);
+    return hid.button(Button.YELLOW_FRET.value);
   }
 
   /**
@@ -91,7 +102,7 @@ public class GuitarHeroController extends CommandGenericHID {
    *     {@link Scheduler#getDefaultEventLoop() default scheduler button loop}.
    */
   public Trigger blue() {
-    return button(Button.BLUE_FRET.value);
+    return hid.button(Button.BLUE_FRET.value);
   }
 
   /**
@@ -102,7 +113,7 @@ public class GuitarHeroController extends CommandGenericHID {
    *     {@link Scheduler#getDefaultEventLoop() default scheduler button loop}.
    */
   public Trigger orange() {
-    return button(Button.ORANGE_FRET.value);
+    return hid.button(Button.ORANGE_FRET.value);
   }
 
   /**
@@ -116,7 +127,7 @@ public class GuitarHeroController extends CommandGenericHID {
    *     loop}.
    */
   public Trigger whammyBar(double threshold) {
-    return axisGreaterThan(Axis.WHAMMY_BAR.value, threshold);
+    return hid.axisGreaterThan(Axis.WHAMMY_BAR.value, threshold);
   }
 
   /**
@@ -140,7 +151,7 @@ public class GuitarHeroController extends CommandGenericHID {
    *     attached to the {@link Scheduler#getDefaultEventLoop() default scheduler button loop}.
    */
   public Trigger tilt(double threshold) {
-    return axisGreaterThan(Axis.TILT.value, threshold);
+    return hid.axisGreaterThan(Axis.TILT.value, threshold);
   }
 
   /**
@@ -161,7 +172,7 @@ public class GuitarHeroController extends CommandGenericHID {
    * @return The axis value.
    */
   public double getWhammyBarAxis() {
-    return getRawAxis(Axis.WHAMMY_BAR.value);
+    return hid.getRawAxis(Axis.WHAMMY_BAR.value);
   }
 
   /**
@@ -170,6 +181,6 @@ public class GuitarHeroController extends CommandGenericHID {
    * @return The axis value.
    */
   public double getTiltAxis() {
-    return getRawAxis(Axis.TILT.value);
+    return hid.getRawAxis(Axis.TILT.value);
   }
 }

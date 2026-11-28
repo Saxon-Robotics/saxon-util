@@ -21,6 +21,7 @@ import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIOSim;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIOCANcoder;
 import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
+import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.SingleJointedArmSim;
 
@@ -124,7 +125,7 @@ public class Example extends Subsystem {
         switch (Constants.currentMode) {
           case REAL ->
               new MotorIOSparkMax(
-                  0,
+                  CANPort.CAN_S0,
                   CANConstants.EXAMPLE_ROLLER_LEADER,
                   ExampleConstants.ROLLER_SPARK_CONFIG,
                   Rotations, // encoder position units, Rotations by default
@@ -155,7 +156,7 @@ public class Example extends Subsystem {
         switch (Constants.currentMode) {
           case REAL ->
               new MotorIOSparkMax(
-                  1,
+                  CANPort.CAN_S0,
                   CANConstants.EXAMPLE_PIVOT_MOTOR,
                   ExampleConstants.PIVOT_SPARK_CONFIG,
                   Degrees,
@@ -180,7 +181,7 @@ public class Example extends Subsystem {
         switch (Constants.currentMode) {
           case REAL ->
               new MotorIOSparkMax(
-                  0,
+                  CANPort.CAN_S0,
                   CANConstants.EXAMPLE_ELEVATOR_LEADER,
                   ExampleConstants.ELEVATOR_SPARK_CONFIG,
                   Radians,

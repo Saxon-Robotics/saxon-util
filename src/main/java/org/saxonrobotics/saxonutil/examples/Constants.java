@@ -2,6 +2,7 @@ package org.saxonrobotics.saxonutil.examples;
 
 import com.ctre.phoenix6.CANBus;
 import org.wpilib.framework.RobotBase;
+import org.wpilib.hardware.bus.CANPort;
 
 public final class Constants {
   public static final Mode simMode = Mode.SIM;
@@ -19,8 +20,8 @@ public final class Constants {
   }
 
   public static final class CANConstants {
-    public static final CANBus EXAMPLE_CAN_BUS_0 = CANBus.systemcore(0);
-    public static final CANBus EXAMPLE_CAN_BUS_1 = CANBus.systemcore(1);
+    public static final CANBus EXAMPLE_CAN_BUS_0 = new CANBus(CANPort.CAN_S0);
+    public static final CANBus EXAMPLE_CAN_BUS_1 = new CANBus(CANPort.CAN_S1);
 
     public static final int EXAMPLE_ROLLER_LEADER = 0;
     public static final int EXAMPLE_ROLLER_FOLLOWER_1 = 1;

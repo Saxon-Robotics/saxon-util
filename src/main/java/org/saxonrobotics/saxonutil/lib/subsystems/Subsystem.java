@@ -5,7 +5,7 @@ import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.NeedsNameBuilderStage;
 import org.wpilib.command3.Scheduler;
 
-public abstract class Subsystem extends Mechanism {
+public abstract class Subsystem implements Mechanism {
   @SuppressWarnings("this-escape")
   protected Subsystem() {
     super();

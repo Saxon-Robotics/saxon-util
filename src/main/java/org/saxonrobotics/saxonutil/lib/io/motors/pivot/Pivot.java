@@ -63,7 +63,7 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
       Supplier<Translation3d> translation, Supplier<Rotation3d> rotation) {
     if (translation == null) return this;
     if (rotation == null) {
-      rotation = () -> Rotation3d.kZero;
+      rotation = () -> Rotation3d.ZERO;
     }
     this.translationOffset = translation;
     this.rotationOffset = rotation;

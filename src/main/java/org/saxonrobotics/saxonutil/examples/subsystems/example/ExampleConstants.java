@@ -39,8 +39,7 @@ public class ExampleConstants {
           .apply(
               new ClosedLoopConfig()
                   .pid(2.0, 0.0, 0.03)
-                  .apply(new FeedForwardConfig().kS(0.05).kV(0.12)))
-          .apply(new EncoderConfig().velocityConversionFactor(1.0 / 60)); // convert to rps
+                  .apply(new FeedForwardConfig().kS(0.05).kV(0.12)));
 
   public static final double PIVOT_GEAR_RATIO = 75;
   public static final Angle PIVOT_MIN_ANGLE = Rotations.of(0);
@@ -92,10 +91,9 @@ public class ExampleConstants {
               /* this motor will use the absolute encoder attached to
               the SPARK MAX data port */
               new AbsoluteEncoderConfig()
-                  .positionConversionFactor(360.0 / PIVOT_GEAR_RATIO) // convert to deg
                   .inverted(false)
                   .zeroOffset(0.102839)
-                  .zeroCentered(false));
+                  .rangeOffset(0.2));
 
   public static final CANcoderConfiguration PIVOT_ENCODER_CONFIG =
       new CANcoderConfiguration()
@@ -151,10 +149,5 @@ public class ExampleConstants {
           .apply(
               new ClosedLoopConfig()
                   .pid(2.0, 0.0, 0.03)
-                  .apply(new FeedForwardConfig().kS(0.05).kV(0.12).kG(0.0)))
-          .apply(
-              new EncoderConfig()
-                  .positionConversionFactor(Math.PI / ELEVATOR_GEAR_RATIO) // convert to rads
-                  .velocityConversionFactor(
-                      Math.PI / ELEVATOR_GEAR_RATIO / 60.0)); // convert to rads/sec
+                  .apply(new FeedForwardConfig().kS(0.05).kV(0.12).kG(0.0)));
 }
