@@ -17,8 +17,7 @@ import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIO;
 import org.wpilib.hardware.bus.CANPort;
-import org.wpilib.units.AngleUnit;
-import org.wpilib.units.AngularVelocityUnit;
+import org.wpilib.math.util.Units;
 import org.wpilib.units.measure.Angle;
 
 public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
@@ -29,10 +28,6 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   private final SparkMax leader;
   private final SparkMax[] followers;
-
-  // the unit used for the motor's conversion factor
-  private final AngleUnit positionUnit;
-  private final AngularVelocityUnit velocityUnit;
 
   private final SparkClosedLoopController controller;
   private SparkLowLevel.ControlType positionControlType = SparkLowLevel.ControlType.kPosition;
@@ -46,8 +41,6 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
       CANPort canbus,
       int id,
       SparkBaseConfig config,
-      AngleUnit positionUnit,
-      AngularVelocityUnit velocityUnit,
       int[] followerIds,
       boolean[] followersOpposed) {
     leader = new SparkMax(canbus, id, SparkLowLevel.MotorType.kBrushless);
@@ -71,9 +64,6 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
                   config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
     }
 
-    this.positionUnit = positionUnit;
-    this.velocityUnit = velocityUnit;
-
     controller = leader.getClosedLoopController();
 
     leaderEncoder = leader.getEncoder();
@@ -82,13 +72,8 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
     this.brakeMode = leader.configAccessor.getIdleMode() == SparkBaseConfig.IdleMode.kBrake;
   }
 
-  public MotorIOSparkMax(
-      CANPort canbus,
-      int id,
-      SparkBaseConfig config,
-      AngleUnit positionUnit,
-      AngularVelocityUnit velocityUnit) {
-    this(canbus, id, config, positionUnit, velocityUnit, new int[0], new boolean[0]);
+  public MotorIOSparkMax(CANPort canbus, int id, SparkBaseConfig config) {
+    this(canbus, id, config, new int[0], new boolean[0]);
   }
 
   public MotorIOSparkMax withPositionControlType(SparkLowLevel.ControlType controlType) {
@@ -113,24 +98,23 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   @Override
   public void updateInputs(RollerIOInputs inputs) {
-    inputs.velocityRPS =
-        RotationsPerSecond.convertFrom(leaderEncoder.getVelocity().get(), velocityUnit);
+    inputs.velocityRPS = leaderEncoder.getVelocity().get() / 60.0;
     updateMotorInputs(inputs);
   }
 
   @Override
   public void updateInputs(PivotIOInputs inputs) {
-    inputs.positionDeg = Degrees.convertFrom(leaderEncoder.getPosition().get(), positionUnit);
+    inputs.positionDeg = Units.rotationsToDegrees(leaderEncoder.getPosition().get());
     inputs.velocityDegPerSec =
-        DegreesPerSecond.convertFrom(leaderEncoder.getVelocity().get(), velocityUnit);
+        DegreesPerSecond.convertFrom(leaderEncoder.getVelocity().get(), RotationsPerMinute);
     updateMotorInputs(inputs);
   }
 
   @Override
   public void updateInputs(LinearSystemIOInputs inputs) {
-    inputs.positionRad = Radians.convertFrom(leaderEncoder.getPosition().get(), positionUnit);
+    inputs.positionRad = Units.rotationsToRadians(leaderEncoder.getPosition().get());
     inputs.velocityRadPerSec =
-        RadiansPerSecond.convertFrom(leaderEncoder.getVelocity().get(), velocityUnit);
+        Units.rotationsPerMinuteToRadiansPerSecond(leaderEncoder.getVelocity().get());
     updateMotorInputs(inputs);
   }
 
@@ -141,12 +125,12 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   @Override
   public void setPosition(Angle angle) {
-    controller.setSetpoint(angle.in(positionUnit), positionControlType);
+    controller.setSetpoint(angle.in(Rotations), positionControlType);
   }
 
   @Override
   public void setVelocity(double rps) {
-    controller.setSetpoint(rps, SparkLowLevel.ControlType.kVelocity);
+    controller.setSetpoint(rps * 60, SparkLowLevel.ControlType.kVelocity);
   }
 
   @Override
@@ -179,7 +163,7 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   @Override
   public void resetPosition(Angle angle) {
-    leaderEncoder.setPosition(angle.in(positionUnit));
+    leaderEncoder.setPosition(angle.in(Rotations));
   }
 
   @Override
@@ -187,11 +171,11 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
     return followers.length;
   }
 
-  public EncoderIO getAbsoluteEncoder(AngleUnit encoderUnit) {
+  public EncoderIO getAbsoluteEncoder() {
     AbsoluteEncoder encoder = leader.getAbsoluteEncoder();
     return inputs -> {
       inputs.connected = !leader.hasActiveFault().get();
-      inputs.absolutePosition = encoderUnit.of(encoder.getPosition().get());
+      inputs.absolutePosition = Rotations.of(encoder.getPosition().get());
     };
   }
 }

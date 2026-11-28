@@ -128,8 +128,6 @@ public class Example extends Subsystem {
                   CANPort.CAN_S0,
                   CANConstants.EXAMPLE_ROLLER_LEADER,
                   ExampleConstants.ROLLER_SPARK_CONFIG,
-                  Rotations, // encoder position units, Rotations by default
-                  RotationsPerSecond, // encoder velocity units, RotationsPerMinute by default
                   new int[] {
                     CANConstants.EXAMPLE_ROLLER_FOLLOWER_1,
                     CANConstants.EXAMPLE_ROLLER_FOLLOWER_2,
@@ -158,9 +156,7 @@ public class Example extends Subsystem {
               new MotorIOSparkMax(
                   CANPort.CAN_S0,
                   CANConstants.EXAMPLE_PIVOT_MOTOR,
-                  ExampleConstants.PIVOT_SPARK_CONFIG,
-                  Degrees,
-                  RotationsPerMinute);
+                  ExampleConstants.PIVOT_SPARK_CONFIG);
           case SIM ->
               new PivotIOSim(
                   DCMotor.getNEO(1),
@@ -184,8 +180,6 @@ public class Example extends Subsystem {
                   CANPort.CAN_S0,
                   CANConstants.EXAMPLE_ELEVATOR_LEADER,
                   ExampleConstants.ELEVATOR_SPARK_CONFIG,
-                  Radians,
-                  RadiansPerSecond,
                   new int[] {CANConstants.EXAMPLE_ELEVATOR_FOLLOWER},
                   new boolean[] {false});
           case SIM ->
