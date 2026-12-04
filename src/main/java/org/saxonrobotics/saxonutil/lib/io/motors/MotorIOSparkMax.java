@@ -9,6 +9,9 @@ import com.revrobotics.spark.SparkLowLevel;
 import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
@@ -18,6 +21,11 @@ import org.wpilib.math.util.Units;
 import org.wpilib.units.measure.Angle;
 
 public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
+  @FunctionalInterface
+  public interface ControlRequest {
+    void apply(SparkMax motor, double output);
+  }
+
   private static final SparkBaseConfig coastConfig =
       new SparkMaxConfig().idleMode(SparkBaseConfig.IdleMode.kCoast);
   private static final SparkBaseConfig brakeConfig =
@@ -28,6 +36,8 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   private final SparkClosedLoopController controller;
   private SparkLowLevel.ControlType positionControlType = SparkLowLevel.ControlType.kPosition;
+
+  private List<ControlRequest> customRequests;
 
   private final RelativeEncoder leaderEncoder;
 
@@ -86,6 +96,28 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
     return this;
   }
 
+  /**
+   * This method provides a way to control the motor through any user-defined request given a
+   * desired output. The slot numbers of custom control requests and callbacks are zero-indexed in
+   * the order they are added.
+   */
+  public MotorIOSparkMax addControlRequest(ControlRequest request) {
+    if (customRequests == null) {
+      customRequests = new ArrayList<>(2);
+    }
+    customRequests.add(request);
+    return this;
+  }
+
+  /**
+   * This method may be used to add user-defined callbacks that require the raw motor object. The
+   * slot numbers of custom control requests and callbacks are zero-indexed in the order they are
+   * added.
+   */
+  public MotorIOSparkMax addCallback(Consumer<SparkMax> callback) {
+    return addControlRequest((leader, _) -> callback.accept(leader));
+  }
+
   private void updateMotorInputs(MotorIO.MotorIOInputs inputs) {
     sparkStickyFault = false;
     ifOk(
@@ -138,6 +170,17 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   @Override
   public void setVelocity(double rps) {
     controller.setSetpoint(rps * 60, SparkLowLevel.ControlType.kVelocity);
+  }
+
+  @Override
+  public void setOutput(int slot, double output) {
+    if (customRequests == null || slot < 0 || slot >= customRequests.size()) return;
+    customRequests.get(slot).apply(leader, output);
+  }
+
+  @Override
+  public void runCallback(int slot) {
+    setOutput(slot, 0);
   }
 
   @Override

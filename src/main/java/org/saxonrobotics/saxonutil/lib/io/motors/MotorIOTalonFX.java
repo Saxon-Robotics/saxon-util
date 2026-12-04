@@ -25,6 +25,16 @@ import org.wpilib.units.measure.*;
 import org.wpilib.util.Pair;
 
 public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearSystemIO {
+  @FunctionalInterface
+  private interface PositionRequest {
+    void apply(TalonFX motor, Angle angle);
+  }
+
+  @FunctionalInterface
+  public interface ControlRequest {
+    void apply(TalonFX motor, double output);
+  }
+
   private final TalonFX leader;
   private final TalonFX[] followers;
 
@@ -45,16 +55,6 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
 
   private final AtomicReference<Angle> angleResetVal = new AtomicReference<>();
   private Notifier resetPosition;
-
-  @FunctionalInterface
-  private interface PositionRequest {
-    void apply(TalonFX motor, Angle angle);
-  }
-
-  @FunctionalInterface
-  public interface ControlRequest {
-    void apply(TalonFX motor, double output);
-  }
 
   @SuppressWarnings("resource")
   private MotorIOTalonFX(
@@ -248,8 +248,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
   /** This method may be used to call user-defined callbacks that require the raw motor object. */
   @Override
   public void runCallback(int slot) {
-    if (slot < 0 || slot >= customRequests.length) return;
-    customRequests[slot].apply(leader, 0);
+    setOutput(slot, 0);
   }
 
   @Override
@@ -381,8 +380,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
      * added.
      */
     public Builder addCallback(Consumer<TalonFX> callback) {
-      customRequests.add((leader, output) -> callback.accept(leader));
-      return this;
+      return addControlRequest((leader, _) -> callback.accept(leader));
     }
 
     /**
