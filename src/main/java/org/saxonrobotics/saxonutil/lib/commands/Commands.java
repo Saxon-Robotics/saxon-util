@@ -79,7 +79,7 @@ public final class Commands {
               start.run();
               co.park();
             })
-        .whenCanceled(end);
+        .whenExited(end);
   }
 
   /**
@@ -101,7 +101,7 @@ public final class Commands {
                 co.yield();
               }
             })
-        .whenCanceled(end);
+        .whenExited(end);
   }
 
   /**
