@@ -3,14 +3,11 @@ package org.saxonrobotics.saxonutil.lib.subsystems;
 import org.saxonrobotics.saxonutil.lib.commands.Commands;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.NeedsNameBuilderStage;
-import org.wpilib.command3.Scheduler;
 
 public abstract class Subsystem implements Mechanism {
-  @SuppressWarnings("this-escape")
   protected Subsystem() {
     super();
     SubsystemManager.getInstance().registerSubsystem(this);
-    Scheduler.getDefault().addPeriodic(this::periodic);
   }
 
   /** Logic to run when the robot enters the enabled state. */
