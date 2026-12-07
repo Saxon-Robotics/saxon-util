@@ -1,7 +1,5 @@
 package org.saxonrobotics.saxonutil.lib.subsystems;
 
-import java.util.HashSet;
-import java.util.Set;
 import lombok.Getter;
 import org.saxonrobotics.saxonutil.lib.commands.Commands;
 import org.wpilib.command3.button.RobotModeTriggers;
@@ -19,7 +17,7 @@ public class SubsystemManager {
 
   @Getter private boolean robotEnabled;
 
-  private final Set<Subsystem> subsystems = new HashSet<>();
+  private Subsystem[] subsystems = {};
 
   private SubsystemManager() {
     RobotModeTriggers.disabled()
@@ -27,13 +25,11 @@ public class SubsystemManager {
         .onFalse(Commands.Unnamed.runOnce(this::enable));
   }
 
-  public void registerSubsystem(Subsystem... subsystems) {
-    for (Subsystem subsystem : subsystems) {
-      if (subsystem == null || this.subsystems.contains(subsystem)) {
-        continue;
-      }
-      this.subsystems.add(subsystem);
-    }
+  void registerSubsystem(Subsystem... subsystems) {
+    Subsystem[] allSubsystems = new Subsystem[this.subsystems.length + subsystems.length];
+    System.arraycopy(this.subsystems, 0, allSubsystems, 0, this.subsystems.length);
+    System.arraycopy(subsystems, 0, allSubsystems, this.subsystems.length, subsystems.length);
+    this.subsystems = allSubsystems;
   }
 
   /**
@@ -41,16 +37,22 @@ public class SubsystemManager {
    * robotPeriodic() method.
    */
   public void periodic() {
-    subsystems.forEach(Subsystem::periodic);
+    for (Subsystem subsystem : subsystems) {
+      subsystem.periodic();
+    }
   }
 
   private void enable() {
     robotEnabled = true;
-    subsystems.forEach(Subsystem::enable);
+    for (Subsystem subsystem : subsystems) {
+      subsystem.enable();
+    }
   }
 
   private void disable() {
     robotEnabled = false;
-    subsystems.forEach(Subsystem::disable);
+    for (Subsystem subsystem : subsystems) {
+      subsystem.disable();
+    }
   }
 }
