@@ -1,79 +1,99 @@
 ---
-title: The IO layer
+title: The IO Layer
 ---
 
-# The IO layer
+# The IO Layer
 
-saxon-util follows AdvantageKit's IO pattern. Subsystem logic talks to an interface, and each kind of hardware implements that interface.
+saxon-util uses the IO layer structure recommended by AdvantageKit. All interaction with hardware is separated from the logic of the subsystem, so that the same code can run on a real robot, in simulation, or in log replay. For a full explanation of this structure, see [IO Interfaces](https://docs.advantagekit.org/data-flow/recording-inputs/io-interfaces) in the AdvantageKit documentation.
 
-| Layer | Examples | Job |
-|---|---|---|
-| Mechanism | `Roller`, `Pivot`, `LinearSystem` | What your subsystem uses. Logs inputs and handles safety. |
-| IO interface | `RollerIO`, `PivotIO`, `LinearSystemIO` | Defines what the hardware can do. |
-| IO implementation | `MotorIOTalonFX`, `MotorIOSparkMax`, `RollerIOSim` | Talks to a real or simulated motor. |
+## Structure
 
-`MotorIOTalonFX` and `MotorIOSparkMax` each implement all three motor interfaces, so the same class works for a roller, a pivot or an elevator. Simulation has one class per mechanism, because the physics differ.
+Each mechanism is divided into three parts:
 
-## Choosing an implementation
+- The **mechanism** (`Roller`, `Pivot`, or `LinearSystem`) is the class used by your subsystem. It logs inputs, sends requests to the hardware, and handles over-temperature protection.
 
-Create the IO object for the current mode, then pass it to the mechanism:
+- The **IO interface** (`RollerIO`, `PivotIO`, or `LinearSystemIO`) defines the inputs and outputs of the hardware.
+
+- The **IO implementation** (such as `MotorIOTalonFX`) communicates with a real or simulated motor.
+
+The following implementations are included:
+
+| Implementation | `Roller` | `Pivot` | `LinearSystem` |
+|---|---|---|---|
+| [`MotorIOTalonFX`](hardware/talonfx.md) | Yes | Yes | Yes |
+| [`MotorIOSparkMax`](hardware/sparkmax.md) | Yes | Yes | Yes |
+| [`RollerIOSim`](hardware/simulation.md#roller) | Yes | No | No |
+| [`PivotIOSim`](hardware/simulation.md#pivot) | No | Yes | No |
+| [`LinearSystemIOSim`](hardware/simulation.md#elevator) | No | No | Yes |
+
+## Selecting an Implementation
+
+Select the IO implementation based on the current mode of the robot, then pass it to the mechanism:
 
 ```java
 RollerIO io =
     switch (Constants.currentMode) {
+      // Real robot, instantiate hardware IO implementation
       case REAL -> new MotorIOTalonFX.Builder(canBus, 1, talonConfig).build();
+
+      // Sim robot, instantiate physics sim IO implementation
       case SIM -> new RollerIOSim(DCMotor.getKrakenX60(1), constraints, 0.3, 0.0, 0);
+
+      // Replayed robot, disable IO implementation
       case REPLAY -> new RollerIO() {};
     };
 
 Roller roller = new Roller("Intake", io);
 ```
 
-The rest of the subsystem is the same for all hardware, except that a SPARK MAX [needs the gear ratio applied](hardware/sparkmax.md#gear-ratios).
+## Log Replay
 
-## Replay
+During replay, AdvantageKit provides the inputs from the log file, so no hardware implementation is needed. Every method in the motor IO interfaces has a default implementation, which allows an empty object such as `new RollerIO() {}` to be used.
 
-Every method on the motor IO interfaces has a default body that does nothing, so `new RollerIO() {}` is a working placeholder. In replay, AdvantageKit fills in the inputs from the log file.
+:::warning
+Always read data using the methods of the mechanism, such as `roller.getVelocityRPS()`. Data that is read directly from a motor object is not logged and **cannot be replayed**.
+:::
 
-For replay to be accurate, read sensor data through the mechanism (`roller.getVelocityRPS()`) and never straight from the motor object. Values that bypass the IO layer aren't logged.
+## Creating a Custom Implementation
 
-## Custom hardware
-
-To support another motor controller, implement the interface you need. Read from the device only in `updateInputs`:
+Other motor controllers can be supported by implementing one of the IO interfaces. All data should be read in the `updateInputs` method, which is called once per loop cycle.
 
 ```java
-public class MyRollerIO implements RollerIO {
+public class RollerIOCustom implements RollerIO {
   @Override
   public void updateInputs(RollerIOInputs inputs) {
+    // Read data from the motor controller
     inputs.connected = true;
-    inputs.velocityRPS = 0.0; // read from your device
+    inputs.velocityRPS = 0.0;
     inputs.appliedVoltage = 0.0;
+    inputs.statorCurrentAmps = 0.0;
+    inputs.tempCelsius = 0.0;
   }
 
   @Override
   public void setVoltage(double volts) {
-    // send to your device
+    // Run the motor at the specified voltage
   }
 
   @Override
   public void setVelocity(double rps) {
-    // send to your device
+    // Run the motor at the specified velocity
   }
 
   @Override
   public void coast() {
-    // stop, letting the motor spin freely
+    // Stop the motor in coast mode
   }
 
   @Override
   public void brake() {
-    // stop, holding the motor still
+    // Stop the motor in brake mode
   }
 }
 ```
 
 :::danger
-Always implement `coast()` and `brake()`. `stop()` and over-temperature protection rely on them, and their defaults do nothing, so without them **the motor won't stop**.
+The `coast()` and `brake()` methods must always be implemented. They are used by `stop()` and by over-temperature protection, and their default implementations do nothing. **The motor will not stop without them.**
 :::
 
-If you have followers, override `getNumFollowers()` too. It sets the size of the follower input arrays.
+If the mechanism has followers, the `getNumFollowers()` method must also be implemented. It determines the size of the follower input arrays.

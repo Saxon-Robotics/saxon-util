@@ -4,45 +4,56 @@ title: Commands
 
 # Commands
 
-Commands v3 uses coroutines. The `Commands` class brings back the short factory methods from Commands v2 for simple cases.
+Commands represent actions that the robot can take. In Commands v3, commands are written using coroutines, which makes complex sequences easier to read. Many commands are much simpler, such as running a motor until a button is released.
 
-| Factory | Behavior | Ends by itself |
+The `Commands` class provides factories for these simple cases. They behave like the factories of the same name in Commands v2. For more information on Commands v3, refer to the [WPILib documentation](https://docs.wpilib.org).
+
+## Available Factories
+
+| Factory | Description | Finishes |
 |---|---|---|
-| `none()` | Does nothing | Yes |
-| `runOnce(action)` | Runs once | Yes |
-| `run(action)` | Runs every loop | No |
-| `startEnd(start, end)` | Runs `start` once, waits, then runs `end` on exit | No |
-| `runEnd(run, end)` | Runs `run` every loop, then `end` on exit | No |
-| `startRun(start, run)` | Runs `start` once, then `run` every loop | No |
+| `none()` | Does nothing | Immediately |
+| `runOnce(action)` | Runs an action once | Immediately |
+| `run(action)` | Runs an action every loop cycle | When interrupted |
+| `startEnd(start, end)` | Runs one action at the start and another at the end | When interrupted |
+| `runEnd(run, end)` | Runs an action every loop cycle, and another at the end | When interrupted |
+| `startRun(start, run)` | Runs an action once, then another every loop cycle | When interrupted |
 
-Except for `none()`, pass the mechanisms the command requires as the last arguments:
+Except for `none()`, each factory also accepts the mechanisms required by the command:
 
 ```java
-Command spin = Commands.startEnd(() -> roller.runVoltage(6), roller::stop, intake).named("Spin");
+// Run the intake until interrupted
+Command runIntake =
+    Commands.startEnd(() -> roller.runVoltage(6.0), roller::stop, intake).named("Run Intake");
 ```
 
-## Naming
+## Naming Commands
 
-Commands v3 requires every command to have a name. The factories return a builder, and `named(...)` finishes it. Before that you can add other options:
+Every command in Commands v3 must have a name. The factories above return a builder, and the command is created by calling `named`. Other options can be added before the name:
 
 ```java
-Command timed =
-    Commands.run(() -> roller.runVoltage(6), intake)
-        .until(() -> roller.getStatorCurrentAmps() > 40)
+// Run the intake until the current is above 40 amps
+Command intakeUntilStall =
+    Commands.run(() -> roller.runVoltage(6.0), intake)
+        .until(() -> roller.getStatorCurrentAmps() > 40.0)
         .whenExited(roller::stop)
-        .named("Run Until Stall");
+        .named("Intake Until Stall");
 ```
 
-`Commands.Unnamed` has the same factories with a generic name filled in, such as `StartEndCommand`:
+The `Commands.Unnamed` class includes the same factories, but provides a default name such as `RunOnceCommand`:
 
 ```java
-Command zero = Commands.Unnamed.runOnce(() -> pivot.resetPosition(Degrees.of(0)));
+Command zeroPivot = Commands.Unnamed.runOnce(() -> pivot.resetPosition(Degrees.of(0)));
 ```
 
-Real names are easier to follow in logs, so use `Unnamed` only for small things.
+:::tip
+We recommend giving each command a descriptive name. Default names are difficult to tell apart when viewing a log.
+:::
 
-## Inside a subsystem
+## Using Factories in a Subsystem
 
-[`Subsystem`](subsystems.md#command-factories) has its own `startEnd`, `runEnd` and `startRun`, which add the requirement for you.
+Subsystems include their own versions of `startEnd`, `runEnd`, and `startRun`, which require the subsystem automatically. See [Command Factories](subsystems.md#command-factories).
 
-WPILib's `Mechanism` also has a `run` method, but it takes a coroutine and doesn't repeat by itself. To run an action every loop, use WPILib's `runRepeatedly(action)` or `Commands.run(action, this)`.
+:::warning
+The `run` method inherited from WPILib's `Mechanism` interface accepts a coroutine and **does not repeat**. To run an action every loop cycle, use `runRepeatedly(action)` or `Commands.run(action, this)`.
+:::

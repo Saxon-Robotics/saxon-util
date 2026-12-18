@@ -7,7 +7,7 @@ const repoUrl = 'https://github.com/Saxon-Robotics/saxon-util';
 const config: Config = {
   title: 'saxon-util',
   tagline: 'FRC utility classes from Saxon Robotics',
-  favicon: 'img/logo.svg',
+  favicon: 'img/favicon.ico',
 
   future: {
     v4: true,
@@ -40,7 +40,7 @@ const config: Config = {
         docs: {
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
-          editUrl: `${repoUrl}/tree/main/website/`,
+          editUrl: `${repoUrl}/tree/alpha-docs/website/`,
         },
         blog: false,
         theme: {
@@ -65,14 +65,27 @@ const config: Config = {
     colorMode: {
       respectPrefersColorScheme: true,
     },
+    image: 'img/social.png',
+    docs: {
+      sidebar: {hideable: true},
+    },
     navbar: {
-      title: 'saxon-util',
-      logo: {alt: 'saxon-util', src: 'img/logo.svg'},
+      title: 'saxon-util Documentation',
+      style: 'dark',
+      logo: {alt: 'Saxon Robotics Logo', src: 'img/logo.png'},
       items: [
-        {type: 'docSidebar', sidebarId: 'docs', position: 'left', label: 'Docs'},
         // Javadoc, generated into static/api by `gradlew docsApi`
-        {href: 'pathname:///api/index.html', label: 'API', position: 'left'},
+        {href: 'pathname:///api/index.html', label: 'API Docs', position: 'right'},
         {href: repoUrl, label: 'GitHub', position: 'right'},
+      ],
+    },
+    footer: {
+      copyright: `Copyright © ${new Date().getFullYear()} Saxon Robotics`,
+      links: [
+        {label: 'WPILib Docs', href: 'https://docs.wpilib.org'},
+        {label: 'AdvantageKit Docs', href: 'https://docs.advantagekit.org'},
+        {label: 'Phoenix 6 Docs', href: 'https://v6.docs.ctr-electronics.com'},
+        {label: 'REVLib Docs', href: 'https://docs.revrobotics.com/revlib'},
       ],
     },
     prism: {

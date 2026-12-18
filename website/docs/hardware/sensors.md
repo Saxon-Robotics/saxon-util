@@ -4,67 +4,82 @@ title: Sensors
 
 # Sensors
 
-## Encoders
+saxon-util includes IO interfaces for absolute encoders and distance sensors. Like motors, sensors are logged using AdvantageKit and are supported in log replay.
 
-`EncoderIO` represents an absolute encoder. Pass one to a `Pivot` or `LinearSystem`, which then updates and logs it for you.
+## Absolute Encoders
+
+The `EncoderIO` interface represents an absolute encoder. The following implementations are included:
 
 | Implementation | Hardware |
 |---|---|
 | `EncoderIOCANcoder` | CTRE CANcoder |
-| `MotorIOSparkMax.getAbsoluteEncoder()` | Absolute encoder wired to a SPARK MAX |
+| `MotorIOSparkMax.getAbsoluteEncoder()` | Absolute encoder connected to a SPARK MAX |
+
+Encoders are passed to a `Pivot` or `LinearSystem`, which updates and logs the encoder automatically:
 
 ```java
 EncoderIO encoder = new EncoderIOCANcoder(canBus, 7, encoderConfig);
 Pivot pivot = new Pivot("Arm", io, encoder);
 
-Angle absolute = pivot.getAbsolutePosition();
+// Get the position of the encoder
+Angle absolutePosition = pivot.getAbsolutePosition();
 ```
 
-A CANcoder updates at 100 Hz unless you pass a different rate as the fourth constructor argument.
+The CANcoder is updated at 100 Hz by default. To change this, provide a frequency as the fourth argument.
 
-`EncoderIO` has one method, so other encoders can be written as a lambda:
+### Creating a Custom Encoder
+
+`EncoderIO` is a functional interface, so other encoders can be added using a lambda expression:
 
 ```java
 EncoderIO encoder =
     inputs -> {
+      // Read data from the encoder
       inputs.connected = true;
-      inputs.absolutePosition = Rotations.of(0.25); // read from your device
+      inputs.absolutePosition = Rotations.of(0.25);
     };
 ```
 
-## Distance sensors
+In simulation and replay, use an empty lambda expression to disable the encoder:
 
-`DistanceSensorIO` is for distance sensors and beam breaks. No mechanism class wraps it, so update and log it in your subsystem:
+```java
+EncoderIO encoder = inputs -> {};
+```
+
+## Distance Sensors
+
+The `DistanceSensorIO` interface represents a distance sensor or beam break. Unlike encoders, distance sensors are updated and logged by your subsystem:
 
 ```java
 public class Indexer extends Subsystem {
-  private final DistanceSensorIO sensor;
+  private final DistanceSensorIO sensorIO;
   private final DistanceSensorIOInputsAutoLogged inputs = new DistanceSensorIOInputsAutoLogged();
 
-  public Indexer(DistanceSensorIO sensor) {
-    this.sensor = sensor;
+  public Indexer(DistanceSensorIO sensorIO) {
+    this.sensorIO = sensorIO;
   }
 
   @Override
   public void periodic() {
-    sensor.updateInputs(inputs);
+    sensorIO.updateInputs(inputs);
     Logger.processInputs("Indexer/Sensor", inputs);
   }
 
-  public boolean hasPiece() {
-    return inputs.connected && inputs.measurementValid && inputs.distanceMillimeters < 50;
+  /** Returns whether a game piece is within 50 mm of the sensor. */
+  public boolean hasGamePiece() {
+    return inputs.connected && inputs.measurementValid && inputs.distanceMillimeters < 50.0;
   }
 }
 ```
 
-:::note
-There's no ready-made hardware implementation at the moment. The LaserCAN one is commented out in the source.
+:::info
+saxon-util does not currently include a hardware implementation of `DistanceSensorIO`. Support for the LaserCAN is disabled in the current version.
 :::
 
-### Simulated beam break
+### Simulating a Beam Break
 
-`beambreakSim` turns a true/false condition into a distance reading. It reports 1 mm below the threshold when the condition is true, and 1 mm above when it's false:
+The `beambreakSim` method creates a simulated sensor from a `BooleanSupplier` and a threshold in millimeters. The distance is 1 mm below the threshold when the beam is broken, and 1 mm above it otherwise.
 
 ```java
-DistanceSensorIO sensor = DistanceSensorIO.beambreakSim(() -> simulatedPiece, 50);
+DistanceSensorIO sensorIO = DistanceSensorIO.beambreakSim(() -> simulatedPiece, 50.0);
 ```

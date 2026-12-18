@@ -4,56 +4,66 @@ title: SPARK MAX
 
 # SPARK MAX
 
-`MotorIOSparkMax` runs brushless motors such as the NEO, and works with `Roller`, `Pivot` and `LinearSystem`.
+The `MotorIOSparkMax` class controls brushless motors connected to a SPARK MAX, such as the NEO. It can be used with any [mechanism](../mechanisms/common.md). For details on configuring the motor, refer to the [REVLib documentation](https://docs.revrobotics.com/revlib).
+
+## Creating the IO Object
+
+Provide the CAN port, the CAN ID of the motor, and a `SparkMaxConfig`:
 
 ```java
-// One motor
 MotorIOSparkMax io = new MotorIOSparkMax(CANPort.CAN_S0, 1, sparkConfig);
-
-// With followers 2 and 3, where 3 spins the opposite way to the leader
-MotorIOSparkMax group =
-    new MotorIOSparkMax(
-        CANPort.CAN_S0, 1, sparkConfig, new int[] {2, 3}, new boolean[] {false, true});
 ```
 
-The two arrays must be the same length.
+## Adding Followers
+
+Motors that power the same mechanism can be added as followers. Provide an array of CAN IDs, followed by an array indicating whether each follower is inverted relative to the leader:
+
+```java
+MotorIOSparkMax io =
+    new MotorIOSparkMax(
+        CANPort.CAN_S0,
+        1,
+        sparkConfig,
+        new int[] {2, 3}, // Follower IDs
+        new boolean[] {false, true}); // Follower inversions
+```
 
 :::warning
-When there are followers, the constructor changes the config object you pass in, setting it to follow the leader. Don't reuse that object for another motor.
+The configuration object is modified when followers are used. Create a separate `SparkMaxConfig` for each mechanism.
 :::
 
-## Gear ratios
+## Gear Ratios
 
-`MotorIOSparkMax` always works in **motor** rotations. The REVLib version this library uses (2027.0.0-alpha-9) has no conversion factor settings, so you have to apply the gear ratio yourself:
+All positions and velocities are measured at the **motor**, not the mechanism. The current version of REVLib (2027.0.0-alpha-9) does not include conversion factors, so the gear ratio must be applied in your code.
 
-- **Roller:** multiply targets by the ratio and divide readings by it.
+For a `Roller` or `Pivot`, multiply each setpoint by the gear ratio and divide each measurement by it:
 
-  ```java
-  roller.runVelocity(40.0 * gearRatio);
-  double rollerRps = roller.getVelocityRPS() / gearRatio;
-  ```
+```java
+// Roller
+roller.runVelocity(40.0 * gearRatio);
+double rollerVelocity = roller.getVelocityRPS() / gearRatio;
 
-- **Pivot:** do the same with angles. The logged position, and any visualization, will show the motor's angle.
+// Pivot
+pivot.runPosition(Degrees.of(45).times(gearRatio));
+double armPositionDeg = pivot.getPositionDeg() / gearRatio;
+```
 
-  ```java
-  pivot.runPosition(Degrees.of(45).times(gearRatio));
-  double armDegrees = pivot.getPositionDeg() / gearRatio;
-  ```
+For a `LinearSystem`, divide the drum radius by the gear ratio. No other changes are required.
 
-- **LinearSystem:** divide the drum radius by the ratio once, and heights come out right everywhere.
+```java
+LinearSystem elevator =
+    new LinearSystem.Builder("Elevator", io)
+        .configureMotionConversion(1, drumRadiusMeters / gearRatio)
+        .build();
+```
 
-  ```java
-  LinearSystem elevator =
-      new LinearSystem.Builder("Elevator", io)
-          .configureMotionConversion(1, drumRadiusMeters / gearRatio)
-          .build();
-  ```
+:::note
+Logged positions and velocities are also measured at the motor. This affects the 3D visualization of a `Pivot`.
+:::
 
-This assumes the closed loop uses the motor's built-in encoder, which is the default.
+## MAXMotion
 
-## Position control type
-
-Position control uses `kPosition` by default. To use MAXMotion:
+Position control uses the `kPosition` control type by default. To use a MAXMotion profile instead, call `withPositionControlType`:
 
 ```java
 MotorIOSparkMax io =
@@ -61,38 +71,61 @@ MotorIOSparkMax io =
         .withPositionControlType(SparkLowLevel.ControlType.kMAXMotionPositionControl);
 ```
 
-Other control types throw an `IllegalArgumentException`.
+No other control types are supported by this method.
 
-## Absolute encoder
+## Using an Absolute Encoder
 
-`getAbsoluteEncoder()` returns an `EncoderIO` for an encoder wired to the SPARK MAX data port:
+An absolute encoder connected to the data port of the SPARK MAX can be accessed using `getAbsoluteEncoder`:
 
 ```java
 MotorIOSparkMax io = new MotorIOSparkMax(CANPort.CAN_S0, 4, sparkConfig);
 Pivot pivot = new Pivot("Arm", io, io.getAbsoluteEncoder());
 ```
 
-Read it with `pivot.getAbsolutePosition()`. `pivot.getPosition()` always reads the motor's built-in encoder. You can use the absolute encoder in two ways:
+The position of the encoder is returned by `pivot.getAbsolutePosition()`. There are two ways to use it.
 
-- **At startup only:** copy its position into the built-in encoder at the end of your subsystem's constructor. Targets then need the gear ratio, as described above.
+### Resetting the Motor Position
 
-  ```java
-  pivot.resetPosition(pivot.getAbsolutePosition(true).times(gearRatio));
-  ```
+The absolute encoder can be used to set the starting position of the motor. Add the following line to the end of the subsystem's constructor:
 
-- **For control:** select it with `feedbackSensor(FeedbackSensor.kAbsoluteEncoder)` in your closed-loop config. Targets are then measured at the absolute encoder, so if it's mounted on the mechanism, don't multiply them by the gear ratio.
+```java
+pivot.resetPosition(pivot.getAbsolutePosition(true).times(gearRatio));
+```
 
-## Custom requests and callbacks
+### Closed-Loop Feedback
+
+The absolute encoder can also be used directly for position control:
+
+```java
+sparkConfig.closedLoop.feedbackSensor(FeedbackSensor.kAbsoluteEncoder);
+```
+
+Setpoints are then measured at the absolute encoder. If it is mounted 1:1 with the mechanism, do **not** multiply setpoints by the gear ratio.
+
+:::warning
+The `getPosition()` method always returns the position of the motor's built-in encoder, regardless of the feedback sensor. Use `getAbsolutePosition()` when checking whether the pivot has reached its setpoint.
+:::
+
+## Custom Control Requests
+
+Custom control requests and callbacks can be added to run code using the `SparkMax` object:
 
 ```java
 MotorIOSparkMax io =
     new MotorIOSparkMax(CANPort.CAN_S0, 1, sparkConfig)
-        .addControlRequest((motor, output) -> motor.setThrottle(output))
-        .addCallback(motor -> motor.clearFaults());
+        .addControlRequest((motor, output) -> motor.setThrottle(output)) // Index 0
+        .addCallback(motor -> motor.clearFaults()); // Index 1
 Roller roller = new Roller("Intake", io);
 
-roller.getIO().setOutput(0, 0.5); // the custom request
-roller.getIO().runCallback(1); // the callback
+// Run the custom request at 50% output
+roller.getIO().setOutput(0, 0.5);
+
+// Run the callback
+roller.getIO().runCallback(1);
 ```
 
-They're numbered together from zero, in the order you add them. These calls skip [over-temperature protection](../mechanisms/common.md#over-temperature-protection).
+Requests and callbacks share the same set of indices, which are numbered from zero in the order that they are added.
+
+:::danger
+Custom requests bypass [over-temperature protection](../mechanisms/common.md#over-temperature-protection) and do not update the logged control mode.
+:::

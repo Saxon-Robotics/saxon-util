@@ -1,0 +1,126 @@
+---
+title: LinearSystem
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# LinearSystem
+
+The `LinearSystem` class controls mechanisms that move in a straight line, such as elevators and extending arms.
+
+## Creating a LinearSystem
+
+Linear systems are created using a builder. The example below creates a two-stage elevator:
+
+```java
+LinearSystem elevator =
+    new LinearSystem.Builder("Elevator", io)
+        .configureMotionConversion(
+            2, // Number of stages
+            0.02) // Drum radius in meters
+        .build();
+```
+
+The following builder methods are available:
+
+| Method | Description |
+|---|---|
+| `configureMotionConversion` | Sets the number of stages and the drum radius, which are used to calculate height |
+| `useCustomPositionFunctions` | Sets custom functions for converting between height and angle |
+| `setBrakeMode` | Sets the neutral mode (brake by default) |
+| `addEncoder` | Adds an external encoder |
+| `enableVisualization` | Enables logging of 3D poses |
+
+## Controlling the LinearSystem
+
+```java
+// Move to a height of 1.2 meters
+elevator.runPosition(Meters.of(1.2));
+
+// Move to a specific angle
+elevator.runPosition(Rotations.of(5));
+
+// Run at 2 rotations per second
+elevator.runVelocity(2.0);
+
+// Run at 3 volts
+elevator.runVoltage(3.0);
+
+// Stop the elevator
+elevator.stop();
+```
+
+Position and velocity control run on the motor controller. Gains must be set in the configuration of the motor.
+
+:::warning
+Requesting or reading a height throws an `IllegalStateException` if the motion conversion was not configured in the builder.
+:::
+
+## Reading the Position
+
+```java
+Distance height = elevator.getHeight();
+double positionRad = elevator.getPositionRad();
+double velocityRadPerSec = elevator.getVelocityRadPerSec();
+```
+
+## Calculating Height
+
+The height is calculated from the angle of the drum (or sprocket) using the following equation:
+
+```text
+height = stages * drum angle (radians) * drum radius
+```
+
+The gear ratio between the motor and the drum must also be accounted for:
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+Set the gear ratio in the configuration, so that the TalonFX reports the angle of the drum.
+
+```java
+talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+Divide the drum radius by the gear ratio when creating the mechanism.
+
+```java
+LinearSystem elevator =
+    new LinearSystem.Builder("Elevator", io)
+        .configureMotionConversion(1, drumRadiusMeters / gearRatio)
+        .build();
+```
+
+</TabItem>
+</Tabs>
+
+:::warning
+The elevator simulation does not handle gear ratios in the same way as the TalonFX, which can cause incorrect heights. See [Elevator Limitations](../hardware/simulation.md#elevator-limitations).
+:::
+
+## Zeroing the Position
+
+The position is set to zero when the robot code starts. Use `resetPosition` to set it again, such as when the elevator reaches a limit switch:
+
+```java
+elevator.resetPosition(Radians.of(0));
+```
+
+## Visualizing the LinearSystem
+
+Each stage can be displayed on a 3D robot model in [AdvantageScope](https://docs.advantagescope.org). Call `enableVisualization` after configuring the motion conversion:
+
+```java
+LinearSystem elevator =
+    new LinearSystem.Builder("Elevator", io)
+        .configureMotionConversion(2, 0.02)
+        .enableVisualization()
+        .build();
+```
+
+An array of poses is logged to `<name>/RobotComponents`, with one pose for each stage. The last pose is the carriage. All of the poses move vertically from the origin of the robot.

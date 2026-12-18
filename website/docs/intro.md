@@ -1,26 +1,43 @@
 ---
 slug: /
-title: Introduction
+title: What is saxon-util?
 ---
 
-# saxon-util
+# What is saxon-util?
 
-Java utility classes for FRC robots from Saxon Robotics. The library is built on WPILib 2027, Commands v3 and [AdvantageKit](https://docs.advantagekit.org/).
+saxon-util is a Java library of utility classes for FRC robots, developed by Saxon Robotics. It is built on WPILib 2027, Commands v3, and [AdvantageKit](https://docs.advantagekit.org).
 
-## What's in it
+Most FRC robots are made of the same few mechanisms: rollers, pivots, and elevators. Each one needs code to control its motors, log its data, and run in simulation. saxon-util provides this code, so your subsystems only need to describe what the mechanism should _do_.
 
-- **[Mechanism classes](mechanisms/common.md)** for rollers, pivots and linear systems such as elevators. They handle logging, over-temperature shutdown and neutral mode.
-- **[Hardware IO](io-layer.md)** for TalonFX and SPARK MAX motors, plus physics simulations. They share the same interfaces, so subsystem code stays nearly the same whichever you use.
-- **[A `Subsystem` base class](subsystems.md)** with `enable()`, `disable()` and `periodic()` methods.
-- **[Command factories](commands.md)** such as `runOnce` and `startEnd`, ported from Commands v2 to Commands v3.
-- **[Controller helpers](controllers.md)**: a rumble manager with priorities, and a Guitar Hero controller wrapper.
+## Features
 
-## Where to start
+- **[Mechanisms](mechanisms/common.md):** Ready-made classes for rollers, pivots, and linear systems, with built-in logging and over-temperature protection.
+- **[Hardware support](io-layer.md):** Implementations for TalonFX and SPARK MAX motor controllers, as well as physics simulation and log replay.
+- **[Subsystems](subsystems.md):** A base class with `enable()`, `disable()`, and `periodic()` methods.
+- **[Commands](commands.md):** Factories such as `runOnce` and `startEnd` that work like their Commands v2 equivalents.
+- **[Driver controls](controllers.md):** A rumble manager with priorities and a Guitar Hero controller class.
 
-1. [Install the library](installation.md).
-2. [Build your first subsystem](getting-started.md).
-3. Read about [the IO layer](io-layer.md) to see how real, simulated and replayed hardware fit together.
+## Example
 
-:::note
-saxon-util targets alpha releases of WPILib 2027 and its vendor libraries. Expect APIs to change between versions.
+The code below creates a roller powered by a TalonFX and runs it at 40 rotations per second. Its inputs, setpoint, and control mode are logged automatically.
+
+```java
+// Create the hardware implementation
+RollerIO io = new MotorIOTalonFX.Builder(canBus, 1, talonConfig).build();
+
+// Create the mechanism
+Roller roller = new Roller("Intake", io);
+
+// Run the roller at 40 rotations per second
+roller.runVelocity(40.0);
+```
+
+## Next Steps
+
+1. Follow the [installation guide](installation.md) to add saxon-util to your robot project.
+2. Create [your first subsystem](getting-started.mdx).
+3. Read about [the IO layer](io-layer.md) to learn how the library is structured.
+
+:::info
+saxon-util is built on alpha releases of WPILib 2027 and its vendor libraries. APIs may change between versions.
 :::

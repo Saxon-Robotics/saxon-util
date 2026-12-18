@@ -1,0 +1,94 @@
+---
+title: Roller
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Roller
+
+The `Roller` class controls mechanisms that spin freely, such as intakes, indexers, and flywheels.
+
+## Creating a Roller
+
+A roller requires a name, which is used for logging, and an IO object:
+
+```java
+Roller roller = new Roller("Intake", io);
+```
+
+Rollers coast when stopped by default. To use brake mode instead, add a third argument:
+
+```java
+Roller roller = new Roller("Indexer", io, () -> true);
+```
+
+## Controlling the Roller
+
+```java
+// Run at 6 volts
+roller.runVoltage(6.0);
+
+// Run at 40 rotations per second
+roller.runVelocity(40.0);
+
+// Stop the roller
+roller.stop();
+```
+
+Velocity control runs on the motor controller. Gains must be set in the configuration of the motor:
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+```java
+talonConfig.Slot0.kP = 0.3;
+talonConfig.Slot0.kV = 0.12;
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+```java
+sparkConfig.closedLoop.pid(0.0001, 0.0, 0.0);
+sparkConfig.closedLoop.feedForward.kV(0.0021);
+```
+
+</TabItem>
+</Tabs>
+
+## Reading the Velocity
+
+Use `getVelocityRPS()` to get the velocity in rotations per second. For example, this can be used to check whether a flywheel is ready to shoot:
+
+```java
+boolean atSetpoint = Math.abs(roller.getVelocityRPS() - 40.0) < 2.0;
+```
+
+The `getVelocity()` method returns the same value as an `AngularVelocity`.
+
+## Gear Ratios
+
+Velocities are measured at the roller or at the motor, depending on the motor controller:
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+Set the gear ratio in the configuration. All velocities are then measured at the **roller**.
+
+```java
+talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+All velocities are measured at the **motor**. Apply the gear ratio when sending requests and reading data.
+
+```java
+roller.runVelocity(40.0 * gearRatio);
+double rollerVelocity = roller.getVelocityRPS() / gearRatio;
+```
+
+</TabItem>
+</Tabs>

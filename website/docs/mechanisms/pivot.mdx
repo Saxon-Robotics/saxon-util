@@ -1,0 +1,148 @@
+---
+title: Pivot
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Pivot
+
+The `Pivot` class controls mechanisms that rotate to a specific angle, such as arms, wrists, hoods, and turrets.
+
+## Creating a Pivot
+
+A pivot requires a name, which is used for logging, and an IO object. An absolute encoder can also be provided:
+
+```java
+// Without an absolute encoder
+Pivot arm = new Pivot("Arm", io);
+
+// With an absolute encoder
+Pivot wrist = new Pivot("Wrist", io, encoderIO);
+```
+
+By default, pivots brake when the robot is enabled and coast when it is disabled. To change this, provide a `BooleanSupplier` as the fourth argument:
+
+```java
+// Always use brake mode
+Pivot hood = new Pivot("Hood", io, encoderIO, () -> true);
+```
+
+See [Neutral Mode](common.md#neutral-mode) for more information.
+
+## Controlling the Pivot
+
+```java
+// Move to 45 degrees
+pivot.runPosition(Degrees.of(45));
+
+// Run at 2 volts
+pivot.runVoltage(2.0);
+
+// Stop the pivot
+pivot.stop();
+```
+
+Position control runs on the motor controller. Gains must be set in the configuration of the motor.
+
+### Using Multiple Position Requests
+
+When using a TalonFX, several types of position request can be added to the same motor. Select a request by providing its index:
+
+```java
+// Move to 45 degrees using the second position request
+pivot.runPosition(1, Degrees.of(45));
+```
+
+See [Position Requests](../hardware/talonfx.md#position-requests) for details. The index is ignored by SPARK MAX motors and in simulation.
+
+## Reading the Position
+
+```java
+double positionDeg = pivot.getPositionDeg();
+double velocityDegPerSec = pivot.getVelocityDegPerSec();
+```
+
+The `getPosition()` and `getVelocity()` methods return the same values as WPILib units.
+
+## Gear Ratios
+
+Angles are measured at the mechanism or at the motor, depending on the motor controller:
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+Set the gear ratio in the configuration. All angles are then measured at the **mechanism**.
+
+```java
+talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+All angles are measured at the **motor**. Apply the gear ratio when sending requests and reading data.
+
+```java
+pivot.runPosition(Degrees.of(45).times(gearRatio));
+double armPositionDeg = pivot.getPositionDeg() / gearRatio;
+```
+
+</TabItem>
+</Tabs>
+
+## Setting the Starting Position
+
+The position of the motor is set to zero when the robot code starts. If the pivot does not always start in the same position, an absolute encoder should be used to determine the starting angle.
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+If the absolute encoder is a CANcoder, the TalonFX can use it directly. See [Using a CANcoder](../hardware/talonfx.md#using-a-cancoder).
+
+For other encoders, reset the position at the end of the subsystem's constructor:
+
+```java
+// Read the encoder and reset the position of the motor
+pivot.resetPosition(pivot.getAbsolutePosition(true));
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+Reset the position at the end of the subsystem's constructor. The gear ratio must be applied because the position is measured at the motor:
+
+```java
+// Read the encoder and reset the position of the motor
+pivot.resetPosition(pivot.getAbsolutePosition(true).times(gearRatio));
+```
+
+</TabItem>
+</Tabs>
+
+Passing `true` to `getAbsolutePosition` reads the encoder immediately. This is required in the constructor because `periodic()` has not been called yet.
+
+:::note
+These examples assume that the absolute encoder is mounted 1:1 with the mechanism.
+:::
+
+## Visualizing the Pivot
+
+The position of the pivot can be displayed on a 3D robot model in [AdvantageScope](https://docs.advantagescope.org). Call `enableVisualization` with the location of the pivot on the robot in meters:
+
+```java
+pivot.enableVisualization(
+    false, // Whether to invert the direction of rotation
+    new Transform3d(0.2, 0.0, 0.5, Rotation3d.ZERO));
+```
+
+The pose is logged to `<name>/RobotComponents`. The pivot rotates around its pitch (Y) axis, which can be changed by adding a rotation to the transform.
+
+If the pivot is attached to another moving mechanism, provide suppliers instead. The example below places a pivot on the carriage of an elevator:
+
+```java
+pivot.enableVisualization(
+    false,
+    () -> new Translation3d(0.2, 0.0, elevator.getHeight().in(Meters)),
+    null); // No rotation offset
+```

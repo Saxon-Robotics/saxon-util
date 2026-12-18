@@ -2,10 +2,18 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 
 const sidebars: SidebarsConfig = {
   docs: [
-    'intro',
-    'installation',
-    'getting-started',
-    'io-layer',
+    {
+      type: 'category',
+      label: 'Getting Started',
+      collapsed: false,
+      items: ['intro', 'installation', 'getting-started', 'common-issues'],
+    },
+    {
+      type: 'category',
+      label: 'Core Concepts',
+      collapsed: false,
+      items: ['io-layer', 'subsystems', 'commands'],
+    },
     {
       type: 'category',
       label: 'Mechanisms',
@@ -19,13 +27,16 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: 'Hardware and simulation',
+      label: 'Hardware',
       collapsed: false,
-      items: ['hardware/talonfx', 'hardware/sparkmax', 'hardware/simulation', 'hardware/sensors'],
+      items: ['hardware/talonfx', 'hardware/sparkmax', 'hardware/sensors', 'hardware/simulation'],
     },
-    'subsystems',
-    'commands',
-    'controllers',
+    {
+      type: 'category',
+      label: 'Driver Controls',
+      collapsed: false,
+      items: ['controllers'],
+    },
   ],
 };
 

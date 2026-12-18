@@ -1,40 +1,46 @@
 ---
-title: Common features
+title: Overview
 ---
 
-# Common features
+# Mechanisms Overview
 
-`Roller`, `Pivot` and `LinearSystem` all extend `Motor`, so everything on this page applies to all three.
+A mechanism is a motor, or a group of motors, that moves one part of the robot. saxon-util includes three mechanism classes:
 
-| Class | Use it for | Control modes |
+| Class | Example Uses | Control Modes |
 |---|---|---|
-| [`Roller`](roller.md) | Intakes, indexers, flywheels | Voltage, velocity |
-| [`Pivot`](pivot.md) | Arms, wrists, hoods, turrets | Voltage, position |
-| [`LinearSystem`](linear-system.md) | Elevators, extensions | Voltage, position, velocity |
+| [`Roller`](roller.mdx) | Intakes, indexers, flywheels | Voltage, velocity |
+| [`Pivot`](pivot.mdx) | Arms, wrists, hoods, turrets | Voltage, position |
+| [`LinearSystem`](linear-system.mdx) | Elevators, extensions | Voltage, position, velocity |
 
-## Call `periodic()` first
+All three extend the `Motor` class. The features on this page are available in every mechanism.
 
-Call the mechanism's `periodic()` at the start of your subsystem's `periodic()`. It reads the hardware, logs the inputs and runs the temperature check.
+## Updating Inputs
+
+The `periodic()` method reads data from the hardware, logs it, and checks the motor temperature. It must be called at the start of the subsystem's `periodic()` method:
 
 ```java
 @Override
 public void periodic() {
-  roller.periodic();
-  // your logic here
+  roller.periodic(); // Update and log inputs
+
+  // Subsystem logic goes here
 }
 ```
 
-## Stopping and neutral mode
+## Neutral Mode
 
-`stop()` either brakes or coasts, depending on the `BooleanSupplier` passed to the mechanism. The supplier is read each time you call `stop()`.
+The `stop()` method stops the motor in either brake or coast mode. The default mode depends on the mechanism:
 
-| Class | Default behavior |
+| Class | Default Neutral Mode |
 |---|---|
 | `Roller` | Coast |
-| `Pivot` | Brake while the robot is enabled, coast while it's disabled |
+| `Pivot` | Brake when the robot is enabled, coast when disabled |
 | `LinearSystem` | Brake |
 
-`Pivot` doesn't switch to coast on its own when the robot is disabled. Call `stop()` in your subsystem's `disable()` method:
+The neutral mode can be changed by providing a `BooleanSupplier` when creating the mechanism, where `true` represents brake mode.
+
+:::note
+The neutral mode is only updated when `stop()` is called. To allow a `Pivot` to be moved by hand when the robot is disabled, call `stop()` in the `disable()` method of the subsystem:
 
 ```java
 @Override
@@ -42,46 +48,61 @@ public void disable() {
   pivot.stop();
 }
 ```
+:::
 
-## Over-temperature protection
+## Over-Temperature Protection
 
-The hottest motor in the group, followers included, decides what happens:
+Mechanisms monitor the temperature of every motor, including followers, to prevent damage. The response is based on the hottest motor:
 
-| Temperature | Result |
+| Temperature | Response |
 |---|---|
-| Above 60 °C | Medium-level alert |
-| Above 75 °C | High-level alert. The motor stops, and all `run...` calls are ignored until it cools to 75 °C or below. |
+| Above 60°C | A medium priority alert is displayed |
+| Above 75°C | A high priority alert is displayed and the mechanism is **stopped** |
 
-Use `isTempCritical()` to check for a shutdown. The motor doesn't resume its old setpoint after cooling, so a command that sets its output only once (such as `startEnd`) has to be restarted.
+While the temperature is above 75°C, all requests to the mechanism are ignored. Use the `isTempCritical()` method to check for this condition.
 
-Calls made directly on `getIO()` skip this protection.
+:::warning
+The previous request is not resumed when the motor cools down. Commands that only send a request once, such as `startEnd`, must be scheduled again.
+:::
 
-## Reading state
+## Reading Data
 
-| Method | Returns |
+The following methods return the latest inputs from the hardware:
+
+| Method | Description |
 |---|---|
-| `isConnected()` | Whether the leader motor is responding |
-| `getAppliedVoltage()` | Output voltage |
-| `getStatorCurrentAmps()` | Stator current |
-| `getTempCelsius()` | Leader temperature |
-| `getFollowerConnected()`, `getFollowerTempCelsius()` | One value per follower |
-| `getMode()` | `COAST`, `BRAKE`, `VOLTAGE_CONTROL`, `POSITION_CONTROL` or `VELOCITY_CONTROL` |
-| `getAbsolutePosition()` | Position of the external encoder, if there is one |
-| `isEncoderConnected()` | Whether the external encoder is responding |
-| `getIO()` | The IO object, for custom requests |
+| `isConnected()` | Whether the leader motor is connected |
+| `getAppliedVoltage()` | The voltage applied to the motor |
+| `getStatorCurrentAmps()` | The stator current in amps |
+| `getTempCelsius()` | The temperature of the leader motor |
+| `getFollowerConnected()` | Whether each follower is connected |
+| `getFollowerTempCelsius()` | The temperature of each follower |
+| `getMode()` | The current control mode |
+| `isEncoderConnected()` | Whether the external encoder is connected |
+| `getAbsolutePosition()` | The position of the external encoder |
 
-## Logged values
+## Logged Fields
 
-Everything is logged under the name you give the mechanism.
+Data is logged to AdvantageKit using the name of the mechanism. Outputs are found under `RealOutputs`, or `ReplayOutputs` during replay.
 
-| Key | Type | Logged by |
+| Field | Type | Mechanisms |
 |---|---|---|
-| `<name>/...` | Input | All: connection, voltage, current, temperature, position and velocity |
-| `<name>/Encoder/...` | Input | All: external encoder |
+| `<name>/...` | Input | All |
+| `<name>/Encoder/...` | Input | All |
 | `<name>/MotorMode` | Output | All |
 | `<name>/SetpointRPS` | Output | `Roller`, `LinearSystem` |
 | `<name>/SetpointDeg` | Output | `Pivot` |
 | `<name>/SetpointRad` | Output | `LinearSystem` |
-| `<name>/RobotComponents` | Output | `Pivot` and `LinearSystem`, with visualization on |
+| `<name>/RobotComponents` | Output | `Pivot`, `LinearSystem` (when visualization is enabled) |
 
-Give each mechanism a unique name, or they'll overwrite each other's data.
+:::warning
+Every mechanism must have a unique name. Otherwise, the mechanisms will overwrite each other's data.
+:::
+
+## Accessing the IO Object
+
+The `getIO()` method returns the IO object of the mechanism. This is useful for running [custom control requests](../hardware/talonfx.md#custom-control-requests).
+
+:::danger
+Requests sent directly to the IO object bypass over-temperature protection.
+:::

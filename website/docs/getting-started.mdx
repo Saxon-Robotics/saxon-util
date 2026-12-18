@@ -1,0 +1,203 @@
+---
+title: Your First Subsystem
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Your First Subsystem
+
+This guide walks through creating an intake subsystem with a single roller. The finished subsystem can be controlled by a driver, run in a physics simulation, and replayed from a log file.
+
+## Step 1: Defining the Robot Mode
+
+The robot code needs to know whether it is running on a real robot, in simulation, or in log replay. Create a `Constants` class with an enum for each mode:
+
+```java
+package first.robot;
+
+import org.wpilib.framework.RobotBase;
+
+public final class Constants {
+  // Change this to REPLAY when replaying a log file
+  public static final Mode simMode = Mode.SIM;
+  public static final Mode currentMode = RobotBase.isReal() ? Mode.REAL : simMode;
+
+  public enum Mode {
+    /** Running on a real robot. */
+    REAL,
+
+    /** Running a physics simulator. */
+    SIM,
+
+    /** Replaying from a log file. */
+    REPLAY
+  }
+}
+```
+
+## Step 2: Creating the Subsystem
+
+The subsystem contains a `Roller`, which is the class used to control any freely spinning mechanism. The hardware is passed to the constructor as a `RollerIO` object, so the subsystem works the same way in every mode.
+
+```java
+package first.robot;
+
+import org.saxonrobotics.saxonutil.lib.io.motors.roller.Roller;
+import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
+import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
+import org.wpilib.command3.Command;
+
+public class Intake extends Subsystem {
+  private final Roller roller;
+
+  public Intake(RollerIO io) {
+    roller = new Roller("Intake", io);
+  }
+
+  @Override
+  public void periodic() {
+    roller.periodic(); // Update and log inputs
+  }
+
+  /** Runs the intake at 30 rotations per second until interrupted. */
+  public Command intake() {
+    return startEnd(() -> roller.runVelocity(30.0), roller::stop).named("Intake");
+  }
+
+  /** Runs the intake backwards at 6 volts until interrupted. */
+  public Command eject() {
+    return startEnd(() -> roller.runVoltage(-6.0), roller::stop).named("Eject");
+  }
+}
+```
+
+:::warning
+Always call the `periodic()` method of each mechanism at the start of the subsystem's `periodic()` method. Otherwise, its inputs will never be updated.
+:::
+
+## Step 3: Creating the IO Implementations
+
+Next, choose which hardware implementation to use in each mode. Select the tab for your motor controller:
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+```java
+private static RollerIO createIntakeIO() {
+  return switch (Constants.currentMode) {
+    // Real robot, instantiate hardware IO implementation
+    case REAL -> {
+      TalonFXConfiguration config =
+          new TalonFXConfiguration().withSlot0(new Slot0Configs().withKP(0.3).withKV(0.12));
+      yield new MotorIOTalonFX.Builder(new CANBus(CANPort.CAN_S0), 1, config).build();
+    }
+
+    // Sim robot, instantiate physics sim IO implementation
+    case SIM ->
+        new RollerIOSim(
+            DCMotor.getKrakenX60(1),
+            new MotorIO.RotationalMechanismConstraints(
+                1.0, // Gear ratio
+                0.01, // Moment of inertia (kg * m^2)
+                0, 0, 0, 0), // Not used by rollers
+            0.3, // kP
+            0.0, // kD
+            0); // Number of followers
+
+    // Replayed robot, disable IO implementation
+    case REPLAY -> new RollerIO() {};
+  };
+}
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+```java
+private static RollerIO createIntakeIO() {
+  return switch (Constants.currentMode) {
+    // Real robot, instantiate hardware IO implementation
+    case REAL -> {
+      SparkMaxConfig config = new SparkMaxConfig();
+      config.closedLoop.pid(0.0001, 0.0, 0.0);
+      config.closedLoop.feedForward.kV(0.0021);
+      yield new MotorIOSparkMax(CANPort.CAN_S0, 1, config);
+    }
+
+    // Sim robot, instantiate physics sim IO implementation
+    case SIM ->
+        new RollerIOSim(
+            DCMotor.getNEO(1),
+            new MotorIO.RotationalMechanismConstraints(
+                1.0, // Gear ratio
+                0.01, // Moment of inertia (kg * m^2)
+                0, 0, 0, 0), // Not used by rollers
+            0.3, // kP
+            0.0, // kD
+            0); // Number of followers
+
+    // Replayed robot, disable IO implementation
+    case REPLAY -> new RollerIO() {};
+  };
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+The gains above are examples and must be tuned for your mechanism. This example also assumes a 1:1 gear ratio. For other ratios, see the [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios) pages.
+:::
+
+## Step 4: Updating the Robot Class
+
+Finally, create the subsystem and bind its commands to controller buttons in the `Robot` class. Include the `createIntakeIO` method from the previous step, along with its imports.
+
+```java
+package first.robot;
+
+import org.littletonrobotics.junction.LoggedRobot;
+import org.saxonrobotics.saxonutil.lib.subsystems.SubsystemManager;
+import org.wpilib.command3.Scheduler;
+import org.wpilib.command3.button.CommandXboxController;
+
+public class Robot extends LoggedRobot {
+  private final CommandXboxController driver = new CommandXboxController(0);
+  private final Intake intake;
+
+  public Robot() {
+    // ... (AdvantageKit configuration)
+
+    // Create subsystems after starting the logger
+    intake = new Intake(createIntakeIO());
+
+    // Configure button bindings
+    driver.a().whileTrue(intake.intake());
+    driver.b().whileTrue(intake.eject());
+  }
+
+  @Override
+  public void robotPeriodic() {
+    SubsystemManager.getInstance().periodic(); // Run the periodic method of every subsystem
+    Scheduler.getDefault().run(); // Run the command scheduler
+  }
+
+  // ... (createIntakeIO method)
+}
+```
+
+:::tip
+Call `SubsystemManager.getInstance().periodic()` before running the scheduler. This makes sure that commands always use the latest sensor data.
+:::
+
+## Step 5: Viewing the Data
+
+Start the robot simulation and connect to it using [AdvantageScope](https://docs.advantagescope.org). Enable the robot and hold the A button to run the intake. The following fields should update:
+
+- `Intake/VelocityRPS`: The measured velocity of the roller
+- `Intake/AppliedVoltage`: The voltage applied to the motor
+- `RealOutputs/Intake/SetpointRPS`: The requested velocity
+- `RealOutputs/Intake/MotorMode`: The current control mode
+
+See [Logged Fields](mechanisms/common.md#logged-fields) for a full list. If the values are not changing, check the [Common Issues](common-issues.md) page.

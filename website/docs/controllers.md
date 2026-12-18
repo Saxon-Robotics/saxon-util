@@ -4,64 +4,74 @@ title: Controllers
 
 # Controllers
 
+saxon-util includes utilities for working with driver and operator controllers.
+
 ## Rumble
 
-`RumbleUtil` lets different parts of your code request rumble without fighting over the controller. When several requests are active, the highest priority number wins.
+Controller rumble is often used to notify the driver of an event, such as picking up a game piece. The `RumbleUtil` class manages requests from different parts of the robot code. When several requests are active, the one with the **highest priority** is used.
 
-Register the controllers once at startup:
+### Configuring Controllers
+
+Before using `RumbleUtil`, set the driver and operator controllers in the `Robot` constructor:
 
 ```java
 RumbleUtil.setControllers(driver, operator);
 ```
 
-Then create a request, start it, and stop it with the same request:
+### Creating a Request
+
+Each request includes an intensity between 0 and 1, along with a priority:
 
 ```java
-RumbleUtil.RumbleRequest hasPiece = new RumbleUtil.RumbleRequest(0.5, 1); // intensity, priority
-
-RumbleUtil.requestDriverRumble(hasPiece);
-RumbleUtil.stopDriverRumble(hasPiece);
+// Rumble at 50% with a priority of 1
+RumbleUtil.RumbleRequest hasGamePiece = new RumbleUtil.RumbleRequest(0.5, 1);
 ```
 
-A request stays active until you stop it, so `startEnd` is a good fit:
+The following constructors are available:
+
+| Constructor | Description |
+|---|---|
+| `RumbleRequest(intensity, priority)` | Rumbles both sides equally |
+| `RumbleRequest(left, right, priority)` | Rumbles each side separately |
+| `RumbleRequest(left, right, priority, true)` | Rumbles the triggers |
+
+### Using a Request
+
+A request is active until it is stopped. We recommend using a `startEnd` command, which stops the request automatically:
 
 ```java
 Command rumble =
     Commands.startEnd(
-            () -> RumbleUtil.requestDriverRumble(hasPiece),
-            () -> RumbleUtil.stopDriverRumble(hasPiece))
+            () -> RumbleUtil.requestDriverRumble(hasGamePiece),
+            () -> RumbleUtil.stopDriverRumble(hasGamePiece))
         .named("Rumble");
 ```
 
-Use `requestOperatorRumble` and `stopOperatorRumble` for the operator.
+For the operator controller, use `requestOperatorRumble` and `stopOperatorRumble`.
 
-| Constructor | Rumbles |
-|---|---|
-| `RumbleRequest(intensity, priority)` | Both sides equally |
-| `RumbleRequest(left, right, priority)` | Each side separately |
-| `RumbleRequest(left, right, priority, true)` | The triggers instead of the handles |
-
-Requests with identical values count as the same request. If two parts of your code use the same values, stopping one stops both, so give them different priorities.
+:::warning
+Requests with the same values are treated as the same request. If two requests have identical values, stopping one will also stop the other. Use a different priority for each request.
+:::
 
 Active requests are logged to `XboxController/DriverRumble` and `XboxController/OperatorRumble`.
 
-## Guitar Hero controller
+## Guitar Hero Controller
 
-`GuitarHeroController` provides triggers for a Guitar Hero guitar:
+The `GuitarHeroController` class allows a Guitar Hero controller to be used with command-based code. Each input is available as a `Trigger`:
 
 ```java
 GuitarHeroController guitar = new GuitarHeroController(1);
 
 guitar.green().onTrue(command);
 guitar.whammyBar().whileTrue(command);
-guitar.tilt(0.8).onTrue(command);
+guitar.tilt(0.8).onTrue(command); // Custom threshold
 ```
 
 | Input | Methods | Notes |
 |---|---|---|
-| Frets | `green()`, `red()`, `yellow()`, `blue()`, `orange()` | Upper and lower frets share a signal |
-| Whammy bar | `whammyBar()`, `getWhammyBarAxis()` | Only two states: -1 and 0.98 |
+| Frets | `green()`, `red()`, `yellow()`, `blue()`, `orange()` | The upper and lower frets share the same signal |
+| Whammy bar | `whammyBar()`, `getWhammyBarAxis()` | Only has two states (-1 and 0.98) |
 | Tilt | `tilt()`, `getTiltAxis()` | Ranges from 0.19 to 1 |
-| Strum bar | `getHID()` | Reported as a POV |
+| Strum bar | `getHID()` | Available as a POV |
 
-`whammyBar()` and `tilt()` activate above 0.5 unless you pass a threshold.
+The whammy bar and tilt triggers use a threshold of 0.5 by default.

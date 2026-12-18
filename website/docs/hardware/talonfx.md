@@ -4,92 +4,133 @@ title: TalonFX
 
 # TalonFX
 
-`MotorIOTalonFX` runs Kraken and Falcon motors, and works with `Roller`, `Pivot` and `LinearSystem`. Create one with its builder:
+The `MotorIOTalonFX` class controls motors with an integrated TalonFX, including the Kraken and Falcon 500. It can be used with any [mechanism](../mechanisms/common.md). For details on configuring the motor, refer to the [Phoenix 6 documentation](https://v6.docs.ctr-electronics.com).
+
+## Creating the IO Object
+
+Use the builder to create a `MotorIOTalonFX`. It requires the CAN bus, the CAN ID of the motor, and a `TalonFXConfiguration`:
 
 ```java
 MotorIOTalonFX io =
-    new MotorIOTalonFX.Builder(new CANBus(CANPort.CAN_S0), 1, talonConfig)
-        .addFollower(2, MotorAlignmentValue.Aligned)
-        .addFollower(3, MotorAlignmentValue.Opposed)
-        .build();
+    new MotorIOTalonFX.Builder(new CANBus(CANPort.CAN_S0), 1, talonConfig).build();
 ```
 
-The same configuration is applied to the leader and every follower. The public constructors are deprecated, so use the builder.
+:::note
+The constructors of `MotorIOTalonFX` are deprecated. Use the builder instead.
+:::
 
-## Gear ratios
+## Adding Followers
 
-Set `SensorToMechanismRatio` so that positions and velocities are measured at the mechanism:
-
-```java
-talonConfig.Feedback.SensorToMechanismRatio = 12.0; // 12 motor rotations per mechanism rotation
-```
-
-## Position requests
-
-By default, position control uses `PositionVoltage` with the gains in slot 0 of your config. To use something else, add requests to the builder:
+Motors that power the same mechanism can be added as followers. Each follower requires a CAN ID and its alignment relative to the leader:
 
 ```java
 MotorIOTalonFX io =
     new MotorIOTalonFX.Builder(canBus, 1, talonConfig)
-        .addControlRequest(new MotionMagicVoltage(0)) // request 0
-        .addControlRequest(new PositionVoltage(0).withSlot(1)) // request 1
+        .addFollower(2, MotorAlignmentValue.Aligned) // Same direction as the leader
+        .addFollower(3, MotorAlignmentValue.Opposed) // Opposite direction to the leader
         .build();
 ```
 
-`PositionVoltage`, `MotionMagicVoltage` and `MotionMagicExpoVoltage` are supported. They're numbered from zero in the order you add them.
+The configuration of the leader is also applied to every follower.
 
-`pivot.runPosition(1, angle)` picks a request by that number, which is separate from the Phoenix gain slot set by `withSlot(...)`. `runPosition(angle)` always uses request 0, and a number that doesn't exist is ignored.
+## Gear Ratios
 
-Velocity control always uses `VelocityVoltage` with gain slot 0.
+Set `SensorToMechanismRatio` to the number of motor rotations per rotation of the mechanism. All positions and velocities are then measured at the mechanism.
+
+```java
+// 12 motor rotations per mechanism rotation
+talonConfig.Feedback.SensorToMechanismRatio = 12.0;
+```
+
+## Position Requests
+
+Position control uses a `PositionVoltage` request by default. Other types can be selected using the builder:
+
+```java
+MotorIOTalonFX io =
+    new MotorIOTalonFX.Builder(canBus, 1, talonConfig)
+        .addControlRequest(new MotionMagicVoltage(0)) // Index 0
+        .addControlRequest(new PositionVoltage(0).withSlot(1)) // Index 1
+        .build();
+```
+
+The supported types are `PositionVoltage`, `MotionMagicVoltage`, and `MotionMagicExpoVoltage`. Requests are numbered from zero in the order that they are added. The request at index 0 is used by default, and a `Pivot` can [select another request](../mechanisms/pivot.mdx#using-multiple-position-requests) by providing its index.
+
+:::note
+The index of a request is separate from its gain slot. In the example above, `withSlot(1)` selects the gains from `Slot1` of the configuration.
+:::
+
+Velocity control always uses a `VelocityVoltage` request with the gains from `Slot0`.
 
 ## Using a CANcoder
 
-Pass the same encoder object to the motor and the mechanism:
+A CANcoder can be used as the feedback source of the motor. Provide the same encoder to both the motor and the mechanism:
 
 ```java
+// Create the encoder
 EncoderIOCANcoder encoder = new EncoderIOCANcoder(canBus, 7, encoderConfig);
 
+// Use the encoder as the feedback source
 MotorIOTalonFX io =
     new MotorIOTalonFX.Builder(canBus, 4, talonConfig).addCANCoder(encoder).build();
 
+// Log the position of the encoder
 Pivot pivot = new Pivot("Arm", io, encoder);
 ```
 
-`addCANCoder` sets the feedback source to `FusedCANcoder`, which is a Phoenix Pro feature. To use a different source, set `FeedbackSensorSource` and `FeedbackRemoteSensorID` in your config and leave out `addCANCoder`.
-
-With a CANcoder, the ratios mean something different. If the CANcoder is mounted on the mechanism itself:
+The gear ratios must be configured differently when using a CANcoder. If the encoder is mounted 1:1 with the mechanism, use the following configuration:
 
 ```java
-talonConfig.Feedback.RotorToSensorRatio = 75.0; // motor to CANcoder
+talonConfig.Feedback.RotorToSensorRatio = 75.0; // Motor to CANcoder
 talonConfig.Feedback.SensorToMechanismRatio = 1.0; // CANcoder to mechanism
 ```
 
-## Custom requests and callbacks
+:::info
+The `addCANCoder` method uses the `FusedCANcoder` feedback source, which requires [Phoenix Pro](https://v6.docs.ctr-electronics.com). To use another source, set `FeedbackSensorSource` and `FeedbackRemoteSensorID` in the configuration and do not call `addCANCoder`.
+:::
 
-For a Phoenix request the builder doesn't cover, add your own:
+## Custom Control Requests
+
+Any other Phoenix 6 control request can be added as a function. Callbacks can also be added to run code using the `TalonFX` object:
 
 ```java
 TorqueCurrentFOC torqueRequest = new TorqueCurrentFOC(0);
 
 MotorIOTalonFX io =
     new MotorIOTalonFX.Builder(canBus, 1, talonConfig)
+        // Index 0
         .addControlRequest((motor, output) -> motor.setControl(torqueRequest.withOutput(output)))
+        // Index 1
         .addCallback(motor -> motor.clearStickyFaults())
         .build();
 Roller roller = new Roller("Intake", io);
 
-roller.getIO().setOutput(0, 40.0); // the custom request
-roller.getIO().runCallback(1); // the callback
+// Run the custom request with an output of 40 amps
+roller.getIO().setOutput(0, 40.0);
+
+// Run the callback
+roller.getIO().runCallback(1);
 ```
 
-Custom requests and callbacks share one set of numbers, separate from position requests. These calls skip [over-temperature protection](../mechanisms/common.md#over-temperature-protection) and don't update the logged motor mode.
+Custom requests and callbacks share the same set of indices, which is separate from the indices of position requests.
 
-## Signal rates
+:::danger
+Custom requests bypass [over-temperature protection](../mechanisms/common.md#over-temperature-protection) and do not update the logged control mode.
+:::
 
-| Signals | Default | Builder method |
+## Signal Update Frequency
+
+The update frequency of each signal can be changed to reduce CAN bus utilization:
+
+| Signals | Default | Builder Method |
 |---|---|---|
-| Velocity, and position when used | 100 Hz | `setSignalUpdateFrequency(primary, secondary)` |
-| Voltage, current, temperature | 50 Hz | `setSignalUpdateFrequency(primary, secondary)` |
-| Everything else | 4 Hz | `setOptimizedSignalFrequency(hz)` |
+| Position and velocity | 100 Hz | `setSignalUpdateFrequency` (first argument) |
+| Voltage, current, and temperature | 50 Hz | `setSignalUpdateFrequency` (second argument) |
+| All other signals | 4 Hz | `setOptimizedSignalFrequency` |
 
-Lower these if your CAN bus is overloaded.
+```java
+MotorIOTalonFX io =
+    new MotorIOTalonFX.Builder(canBus, 1, talonConfig)
+        .setSignalUpdateFrequency(50.0, 20.0)
+        .build();
+```
