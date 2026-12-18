@@ -1,0 +1,178 @@
+---
+title: Roller
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Roller
+
+The `Roller` class controls mechanisms that spin freely, such as intakes, indexers, and flywheels.
+
+## Creating a Roller
+
+A roller requires a name, which is used for logging, and an IO object:
+
+```java
+Roller roller = new Roller("Gripper", io);
+```
+
+Rollers coast when stopped by default. To use brake mode instead, add a third argument:
+
+```java
+Roller roller = new Roller("Gripper", io, () -> true);
+```
+
+## Controlling the Roller
+
+```java
+// Run at 7 volts
+roller.runVoltage(GripperConstants.VOLTAGE);
+
+// Run at 50 rotations per second
+roller.runVelocity(GripperConstants.RPS);
+
+// Stop the roller
+roller.stop();
+```
+
+Velocity control runs on the motor controller, so gains must be set in the configuration of the motor. We recommend storing the configuration in the constants class of the subsystem. See [Your First Subsystem](../getting-started.mdx#step-2-defining-the-subsystem-constants) for an example.
+
+## Reading the Velocity
+
+Use `getVelocityRPS()` to get the velocity in rotations per second:
+
+```java
+public double getVelocityRPS() {
+  return roller.getVelocityRPS();
+}
+```
+
+The `getVelocity()` method returns the same value as an `AngularVelocity`.
+
+## Gear Ratios
+
+Velocities are measured at the roller or at the motor, depending on the motor controller:
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+Set the gear ratio in the configuration. All velocities are then measured at the **roller**.
+
+```java
+talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+All velocities are measured at the **motor**. Apply the gear ratio when sending requests and reading data.
+
+```java
+roller.runVelocity(GripperConstants.RPS * gearRatio);
+double rollerVelocity = roller.getVelocityRPS() / gearRatio;
+```
+
+</TabItem>
+</Tabs>
+
+## Detecting Game Pieces
+
+A roller can detect game pieces without an additional sensor. When a game piece is held, the roller slows down and its current increases. The example below is based on our 2026 BunnyBots gripper, and checks for both conditions while the intake is running:
+
+```java
+public class Gripper extends Subsystem {
+  private static final double SPUN_UP_RPS = GripperConstants.RPS / 2.0;
+  private static final double VELOCITY_THRESHOLD = 0.5; // Rotations per second
+  private static final double STATOR_THRESHOLD = 10; // Amps
+
+  private final Roller roller;
+
+  private final Debouncer loadedDebounce = new Debouncer(0.1, Debouncer.DebounceType.BOTH);
+  private boolean isLoaded;
+  private boolean spunUp;
+
+  public Gripper(RollerIO io) {
+    roller = new Roller("Gripper", io, () -> true);
+  }
+
+  @Override
+  public void periodic() {
+    roller.periodic();
+  }
+
+  public Command intake() {
+    return run(co -> {
+          spunUp = false;
+          roller.runVelocity(-GripperConstants.RPS);
+          while (true) {
+            if (loadedDebounce.calculate(checkLoaded())) {
+              isLoaded = true;
+            }
+            co.yield();
+          }
+        })
+        .whenExited(roller::stop)
+        .named("Gripper Intake");
+  }
+
+  public Command eject() {
+    return startEnd(
+            () -> roller.runVoltage(GripperConstants.VOLTAGE),
+            () -> {
+              roller.stop();
+              isLoaded = false;
+            })
+        .named("Gripper Eject");
+  }
+
+  private boolean checkLoaded() {
+    double speed = Math.abs(roller.getVelocityRPS());
+
+    // Wait for the roller to spin up before checking for a game piece
+    if (speed > SPUN_UP_RPS) {
+      spunUp = true;
+    }
+
+    return spunUp
+        && speed < VELOCITY_THRESHOLD
+        && Math.abs(roller.getStatorCurrentAmps()) > STATOR_THRESHOLD;
+  }
+
+  @AutoLogOutput(key = "Gripper/HasGamePiece")
+  public boolean isLoaded() {
+    return isLoaded;
+  }
+}
+```
+
+:::tip
+The thresholds depend on the mechanism and the game piece. Use AdvantageScope to compare the velocity and current with and without a game piece.
+:::
+
+## Holding Game Pieces
+
+Some game pieces must be held in place by running the roller at a low voltage. The command below uses a higher voltage while the arm is moving:
+
+```java
+public Command hold(BooleanSupplier moving) {
+  return run(co -> {
+        while (true) {
+          roller.runVoltage(moving.getAsBoolean() ? -2.0 : -0.4);
+          co.yield();
+        }
+      })
+      .whenExited(roller::stop)
+      .withPriority(-100)
+      .named("Gripper Hold");
+}
+```
+
+Use `retryWhileTrue` to run the command automatically when a game piece is detected:
+
+```java
+Trigger gripperLoaded = new Trigger(gripper::isLoaded);
+gripperLoaded.retryWhileTrue(gripper.hold(() -> !arm.hasReachedSetpoint()));
+```
+
+The low priority allows any other gripper command to interrupt the hold command. Since `retryWhileTrue` is used, it starts again when the other command ends. See [Command Priorities](../commands.md#command-priorities) for more information.

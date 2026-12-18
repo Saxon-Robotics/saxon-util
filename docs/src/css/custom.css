@@ -1,0 +1,34 @@
+/* Saxon Robotics colors, taken from the logo: green #0b3c32, gold #d4a53a */
+:root {
+  --saxon-green: #0b3c32;
+  --saxon-gold: #d4a53a;
+
+  --ifm-color-primary: #14705c;
+  --ifm-color-primary-dark: #126553;
+  --ifm-color-primary-darker: #115f4e;
+  --ifm-color-primary-darkest: #0e4e40;
+  --ifm-color-primary-light: #167b65;
+  --ifm-color-primary-lighter: #17816a;
+  --ifm-color-primary-lightest: #1a9278;
+  --ifm-code-font-size: 95%;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #d4a53a;
+  --ifm-color-primary-dark: #c7972c;
+  --ifm-color-primary-darker: #bc8f29;
+  --ifm-color-primary-darkest: #9b7522;
+  --ifm-color-primary-light: #d9af50;
+  --ifm-color-primary-lighter: #dbb45b;
+  --ifm-color-primary-lightest: #e3c37c;
+}
+
+/* The navbar matches the logo background, so the logo blends into it. */
+.navbar--dark {
+  --ifm-navbar-background-color: var(--saxon-green);
+  --ifm-navbar-link-hover-color: var(--saxon-gold);
+}
+
+.navbar__logo {
+  height: 2.5rem;
+}

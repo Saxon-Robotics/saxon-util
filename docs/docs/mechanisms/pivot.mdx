@@ -1,0 +1,388 @@
+---
+title: Pivot
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Pivot
+
+The `Pivot` class controls mechanisms that rotate to a specific angle, such as arms, wrists, hoods, and turrets.
+
+## Creating a Pivot
+
+A pivot requires a name, which is used for logging, and an IO object. An absolute encoder can also be provided:
+
+```java
+// Without an absolute encoder
+Pivot wrist = new Pivot("Wrist", io);
+
+// With an absolute encoder
+Pivot arm = new Pivot("Arm", io, encoderIO);
+```
+
+By default, pivots brake when the robot is enabled and coast when it is disabled. To change this, provide a `BooleanSupplier` as the fourth argument:
+
+```java
+// Always use brake mode
+Pivot arm = new Pivot("Arm", io, encoderIO, () -> true);
+```
+
+See [Neutral Mode](common.md#neutral-mode) for more information.
+
+## Controlling the Pivot
+
+```java
+// Move to 70 degrees
+pivot.runPosition(Degrees.of(70));
+
+// Run at 2 volts
+pivot.runVoltage(2.0);
+
+// Stop the pivot
+pivot.stop();
+```
+
+Position control runs on the motor controller. Gains must be set in the configuration of the motor.
+
+### Using Multiple Position Requests
+
+When using a TalonFX, several types of position request can be added to the same motor. Select a request by providing its index:
+
+```java
+// Move to 70 degrees using the second position request
+pivot.runPosition(1, Degrees.of(70));
+```
+
+See [Position Requests](../hardware/talonfx.md#position-requests) for details. The index is ignored by SPARK MAX motors and in simulation.
+
+## Reading the Position
+
+```java
+double positionDeg = pivot.getPositionDeg();
+double velocityDegPerSec = pivot.getVelocityDegPerSec();
+```
+
+The `getPosition()` and `getVelocity()` methods return the same values as WPILib units.
+
+## Gear Ratios
+
+Angles are measured at the mechanism or at the motor, depending on the motor controller:
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+Set the gear ratio in the configuration. All angles are then measured at the **mechanism**.
+
+```java
+talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+All angles are measured at the **motor**. Apply the gear ratio when sending requests and reading data.
+
+```java
+pivot.runPosition(Degrees.of(70).times(gearRatio));
+double armPositionDeg = pivot.getPositionDeg() / gearRatio;
+```
+
+</TabItem>
+</Tabs>
+
+## Setting the Starting Position
+
+The position of the motor is set to zero when the robot code starts. If the pivot does not always start in the same position, an absolute encoder should be used to determine the starting angle.
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+If the absolute encoder is a CANcoder, the TalonFX can use it directly. See [Using a CANcoder](../hardware/talonfx.md#using-a-cancoder).
+
+For other encoders, reset the position at the end of the subsystem's constructor:
+
+```java
+// Read the encoder and reset the position of the motor
+pivot.resetPosition(pivot.getAbsolutePosition(true));
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+Reset the position at the end of the subsystem's constructor. The gear ratio must be applied because the position is measured at the motor:
+
+```java
+// Read the encoder and reset the position of the motor
+pivot.resetPosition(pivot.getAbsolutePosition(true).times(gearRatio));
+```
+
+</TabItem>
+</Tabs>
+
+Passing `true` to `getAbsolutePosition` reads the encoder immediately. This is required in the constructor because `periodic()` has not been called yet.
+
+:::note
+These examples assume that the absolute encoder is mounted 1:1 with the mechanism.
+:::
+
+## Visualizing the Pivot
+
+The position of the pivot can be displayed on a 3D robot model in [AdvantageScope](https://docs.advantagescope.org). Call `enableVisualization` with the location of the pivot on the robot in meters:
+
+```java
+pivot.enableVisualization(
+    false, // Whether to invert the direction of rotation
+    new Transform3d(0.2, 0.0, 0.5, Rotation3d.ZERO));
+```
+
+The pose is logged to `<name>/RobotComponents`. The pivot rotates around its pitch (Y) axis, which can be changed by adding a rotation to the transform.
+
+If the pivot is attached to another moving mechanism, provide suppliers instead. The example below places an arm on the carriage of an elevator:
+
+```java
+Rotation3d pivotOffset = new Rotation3d(0, ArmConstants.MAX_ANGLE_RAD, 0);
+
+pivot =
+    new Pivot("Arm", pivotIO, encoderIO)
+        .enableVisualization(
+            true,
+            () -> new Translation3d(0, 0, elevatorHeightMeters.getAsDouble()),
+            () -> pivotOffset);
+```
+
+## Example Subsystem
+
+The following example is based on the arm of our 2026 BunnyBots robot. It uses a Kraken X60 with a CANcoder, and moves between several predefined setpoints.
+
+### Constants
+
+The setpoints are defined using an enum, which gives each angle a descriptive name:
+
+```java
+package first.robot.subsystems.arm;
+
+import static org.wpilib.units.Units.Degrees;
+
+import com.ctre.phoenix6.configs.*;
+import com.ctre.phoenix6.signals.*;
+import first.robot.Constants;
+import org.wpilib.math.util.Units;
+import org.wpilib.units.measure.Angle;
+
+public final class ArmConstants {
+  public static final double SETPOINT_TOLERANCE = 5.5; // Degrees
+
+  // Physical constraints
+  public static final double GEAR_RATIO = 64;
+  public static final double RADIUS = Units.inchesToMeters(18.6); // Meters
+  public static final double MASS = Units.lbsToKilograms(16.0); // Kilograms
+  public static final double MIN_ANGLE_RAD = 0.0;
+  public static final double MAX_ANGLE_RAD = Math.toRadians(100);
+
+  // Only used in simulation
+  public static final double SIM_KP = 50.0; // Volts per rotation
+
+  public enum Setpoint {
+    NONE(Degrees.of(0)),
+    STOWED(Degrees.of(100)),
+    GROUND(Degrees.of(0)),
+    PANTRY(Degrees.of(70)),
+    TONGUE(Degrees.of(60));
+
+    public final Angle angle;
+
+    Setpoint(Angle angle) {
+      this.angle = angle;
+    }
+  }
+
+  public static final TalonFXConfiguration PIVOT_CONFIG =
+      new TalonFXConfiguration()
+          .withCurrentLimits(
+              new CurrentLimitsConfigs()
+                  .withStatorCurrentLimit(80)
+                  .withSupplyCurrentLimit(60)
+                  .withStatorCurrentLimitEnable(true)
+                  .withSupplyCurrentLimitEnable(true))
+          .withMotorOutput(
+              new MotorOutputConfigs()
+                  .withInverted(InvertedValue.Clockwise_Positive)
+                  .withNeutralMode(NeutralModeValue.Brake))
+          .withFeedback(
+              new FeedbackConfigs()
+                  .withFeedbackSensorSource(FeedbackSensorSourceValue.FusedCANcoder)
+                  .withFeedbackRemoteSensorID(Constants.CANConstants.ARM_ENCODER)
+                  .withRotorToSensorRatio(GEAR_RATIO))
+          // Placeholder gains, tune these for your mechanism
+          .withSlot0(
+              new Slot0Configs()
+                  .withKP(0.0)
+                  .withKS(0.0)
+                  .withKG(0.0)
+                  .withGravityType(GravityTypeValue.Arm_Cosine));
+
+  public static final CANcoderConfiguration ENCODER_CONFIG =
+      new CANcoderConfiguration()
+          .withMagnetSensor(
+              new MagnetSensorConfigs()
+                  .withSensorDirection(SensorDirectionValue.CounterClockwise_Positive)
+                  .withMagnetOffset(0.0) // Placeholder, measure this on your robot
+                  .withAbsoluteSensorDiscontinuityPoint(0.5));
+}
+```
+
+:::warning
+The gains and magnet offset above are placeholders. Set them for your robot before enabling the arm. With an incorrect magnet offset, the arm will move to the **wrong angle**.
+:::
+
+### Subsystem
+
+Each command moves the arm to a setpoint, then returns it to the stowed position when the command ends. The arm coasts when the robot is disabled, or when the `release` command is running:
+
+```java
+package first.robot.subsystems.arm;
+
+import static org.wpilib.units.Units.Degrees;
+
+import first.robot.Constants;
+import first.robot.subsystems.arm.ArmConstants.Setpoint;
+import java.util.function.DoubleSupplier;
+import org.littletonrobotics.junction.AutoLogOutput;
+import org.littletonrobotics.junction.Logger;
+import org.saxonrobotics.saxonutil.lib.io.motors.MotorIO;
+import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOTalonFX;
+import org.saxonrobotics.saxonutil.lib.io.motors.pivot.Pivot;
+import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
+import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIOSim;
+import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIO;
+import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIOCANcoder;
+import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
+import org.wpilib.command3.Command;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Translation3d;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.simulation.SingleJointedArmSim;
+import org.wpilib.util.Alert;
+
+public class Arm extends Subsystem {
+  private final Pivot pivot;
+
+  private final Alert disconnectedAlert =
+      new Alert("Arm/Disconnected", "Pivot motor disconnected.", Alert.Level.HIGH);
+  private final Alert encoderDisconnectedAlert =
+      new Alert("Arm/EncoderDisconnected", "Pivot encoder disconnected.", Alert.Level.HIGH);
+
+  private Setpoint setpoint = Setpoint.NONE;
+  private boolean coastOverride;
+
+  public Arm(DoubleSupplier elevatorHeightMeters) {
+    PivotIO pivotIO =
+        switch (Constants.currentMode) {
+          case REAL ->
+              new MotorIOTalonFX.Builder(
+                      Constants.CANConstants.SUPERSTRUCTURE,
+                      Constants.CANConstants.ARM,
+                      ArmConstants.PIVOT_CONFIG)
+                  .build();
+          case SIM ->
+              new PivotIOSim(
+                  DCMotor.getKrakenX60(1),
+                  new MotorIO.RotationalMechanismConstraints(
+                      ArmConstants.GEAR_RATIO,
+                      SingleJointedArmSim.estimateMOI(ArmConstants.RADIUS, ArmConstants.MASS),
+                      ArmConstants.RADIUS,
+                      ArmConstants.MIN_ANGLE_RAD,
+                      ArmConstants.MAX_ANGLE_RAD,
+                      ArmConstants.MAX_ANGLE_RAD),
+                  ArmConstants.SIM_KP,
+                  0,
+                  0);
+          case REPLAY -> new PivotIO() {};
+        };
+    EncoderIO encoderIO =
+        switch (Constants.currentMode) {
+          case REAL ->
+              new EncoderIOCANcoder(
+                  Constants.CANConstants.SUPERSTRUCTURE,
+                  Constants.CANConstants.ARM_ENCODER,
+                  ArmConstants.ENCODER_CONFIG);
+          default -> inputs -> {};
+        };
+
+    Rotation3d pivotOffset = new Rotation3d(0, ArmConstants.MAX_ANGLE_RAD, 0);
+
+    pivot =
+        new Pivot("Arm", pivotIO, encoderIO, () -> !coastOverride)
+            .enableVisualization(
+                true,
+                () -> new Translation3d(0, 0, elevatorHeightMeters.getAsDouble()),
+                () -> pivotOffset);
+  }
+
+  @Override
+  public void enable() {
+    coastOverride = false;
+    pivot.stop(); // Brake
+  }
+
+  @Override
+  public void disable() {
+    coastOverride = true;
+    pivot.stop(); // Coast
+  }
+
+  @Override
+  public void periodic() {
+    pivot.periodic();
+
+    disconnectedAlert.set(!pivot.isConnected());
+    encoderDisconnectedAlert.set(
+        Constants.currentMode != Constants.Mode.SIM && !pivot.isEncoderConnected());
+  }
+
+  private void runSetpoint(Setpoint setpoint) {
+    this.setpoint = setpoint;
+    pivot.runPosition(setpoint.angle);
+    Logger.recordOutput("Arm/State", setpoint.toString());
+  }
+
+  private void stow() {
+    runSetpoint(Setpoint.STOWED);
+  }
+
+  public Command ground() {
+    return startEnd(() -> runSetpoint(Setpoint.GROUND), this::stow).named("Arm Ground");
+  }
+
+  public Command outtake() {
+    return startEnd(() -> runSetpoint(Setpoint.PANTRY), this::stow).named("Arm Eject");
+  }
+
+  public Command tongue() {
+    return startEnd(() -> runSetpoint(Setpoint.TONGUE), this::stow).named("Tongue Deploy");
+  }
+
+  /** Allows the arm to be moved by hand until interrupted. */
+  public Command release() {
+    return startEnd(
+            () -> {
+              coastOverride = true;
+              pivot.stop(); // Coast
+            },
+            () -> {
+              coastOverride = false;
+              pivot.stop(); // Brake
+            })
+        .withPriority(10)
+        .named("Arm Release");
+  }
+
+  @AutoLogOutput(key = "Arm/AtSetpoint")
+  public boolean hasReachedSetpoint() {
+    if (setpoint == Setpoint.NONE) return false;
+    return Math.abs(setpoint.angle.in(Degrees) - pivot.getPositionDeg())
+        < ArmConstants.SETPOINT_TOLERANCE;
+  }
+}
+```
