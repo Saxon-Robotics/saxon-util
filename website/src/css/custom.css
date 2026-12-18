@@ -1,0 +1,21 @@
+/* Site colors. Swap these for the team palette. */
+:root {
+  --ifm-color-primary: #1f4e8c;
+  --ifm-color-primary-dark: #1c467e;
+  --ifm-color-primary-darker: #1a4277;
+  --ifm-color-primary-darkest: #163762;
+  --ifm-color-primary-light: #22569a;
+  --ifm-color-primary-lighter: #245aa1;
+  --ifm-color-primary-lightest: #2865b6;
+  --ifm-code-font-size: 95%;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #7fb0ee;
+  --ifm-color-primary-dark: #5f9dea;
+  --ifm-color-primary-darker: #4f93e8;
+  --ifm-color-primary-darkest: #2075dd;
+  --ifm-color-primary-light: #9fc3f2;
+  --ifm-color-primary-lighter: #afcdf4;
+  --ifm-color-primary-lightest: #dfebfb;
+}
