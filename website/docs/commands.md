@@ -22,9 +22,10 @@ The `Commands` class provides factories for these simple cases. They behave like
 Except for `none()`, each factory also accepts the mechanisms required by the command:
 
 ```java
-// Run the intake until interrupted
-Command runIntake =
-    Commands.startEnd(() -> roller.runVoltage(6.0), roller::stop, intake).named("Run Intake");
+// Run the trader until interrupted
+Command traderEject =
+    Commands.startEnd(() -> roller.runVelocity(TraderConstants.RPS), roller::stop, trader)
+        .named("Trader Eject");
 ```
 
 ## Naming Commands
@@ -32,10 +33,10 @@ Command runIntake =
 Every command in Commands v3 must have a name. The factories above return a builder, and the command is created by calling `named`. Other options can be added before the name:
 
 ```java
-// Run the intake until the current is above 40 amps
+// Run the gripper until the current is above 10 amps
 Command intakeUntilStall =
-    Commands.run(() -> roller.runVoltage(6.0), intake)
-        .until(() -> roller.getStatorCurrentAmps() > 40.0)
+    Commands.run(() -> roller.runVoltage(-GripperConstants.VOLTAGE), gripper)
+        .until(() -> roller.getStatorCurrentAmps() > 10.0)
         .whenExited(roller::stop)
         .named("Intake Until Stall");
 ```
@@ -43,12 +44,62 @@ Command intakeUntilStall =
 The `Commands.Unnamed` class includes the same factories, but provides a default name such as `RunOnceCommand`:
 
 ```java
-Command zeroPivot = Commands.Unnamed.runOnce(() -> pivot.resetPosition(Degrees.of(0)));
+Command zeroElevator =
+    Commands.Unnamed.runOnce(() -> linearSystem.resetPosition(Rotations.of(0)), elevator);
 ```
 
 :::tip
 We recommend giving each command a descriptive name. Default names are difficult to tell apart when viewing a log.
 :::
+
+## Combining Subsystems
+
+Commands that use several subsystems can be placed in a `Superstructure` class. Each subsystem provides its own simple commands, which are then combined into sequences and groups. Use `andThen` and `alongWith` for simple combinations, or a coroutine when the timing between subsystems matters:
+
+```java
+package first.robot.commands;
+
+import static org.wpilib.units.Units.Seconds;
+
+import first.robot.subsystems.arm.Arm;
+import first.robot.subsystems.elevator.Elevator;
+import first.robot.subsystems.gripper.Gripper;
+import org.wpilib.command3.Command;
+
+public final class Superstructure {
+  /** Stows the elevator, then lowers the arm while running the gripper. */
+  public static Command intakeFromGround(Elevator elevator, Arm arm, Gripper gripper) {
+    Command lowerAndIntake = arm.ground().alongWith(gripper.intake()).named("Lower and Intake");
+    return elevator.stow().andThen(lowerAndIntake).named("Ground Intake");
+  }
+
+  /** Moves the arm to its scoring position, then ejects the game piece. */
+  public static Command outtake(Arm arm, Gripper gripper) {
+    return Command.requiring(arm, gripper)
+        .executing(
+            coroutine -> {
+              // Start moving the arm, and continue without waiting for the command to finish
+              coroutine.fork(arm.outtake());
+
+              // Wait up to one second for the arm to reach its setpoint
+              coroutine.waitUntil(arm::hasReachedSetpoint, Seconds.of(1.0));
+
+              // Run the gripper until interrupted
+              coroutine.await(gripper.eject());
+            })
+        .named("Gripper Outtake");
+  }
+}
+```
+
+The combined commands are bound to buttons in the same way as any other command:
+
+```java
+operatorController
+    .rightBumper()
+    .whileTrue(Superstructure.intakeFromGround(elevator, arm, gripper));
+operatorController.y().whileTrue(Superstructure.outtake(arm, gripper));
+```
 
 ## Using Factories in a Subsystem
 

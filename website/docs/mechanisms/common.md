@@ -40,12 +40,17 @@ The `stop()` method stops the motor in either brake or coast mode. The default m
 The neutral mode can be changed by providing a `BooleanSupplier` when creating the mechanism, where `true` represents brake mode.
 
 :::note
-The neutral mode is only updated when `stop()` is called. To allow a `Pivot` to be moved by hand when the robot is disabled, call `stop()` in the `disable()` method of the subsystem:
+The neutral mode is only updated when `stop()` is called. To allow a `Pivot` to be moved by hand when the robot is disabled, call `stop()` in the `enable()` and `disable()` methods of the subsystem:
 
 ```java
 @Override
+public void enable() {
+  pivot.stop(); // Brake
+}
+
+@Override
 public void disable() {
-  pivot.stop();
+  pivot.stop(); // Coast
 }
 ```
 :::
@@ -81,6 +86,27 @@ The following methods return the latest inputs from the hardware:
 | `isEncoderConnected()` | Whether the external encoder is connected |
 | `getAbsolutePosition()` | The position of the external encoder |
 
+We recommend using alerts to warn the drive team when a motor is disconnected. Create the alerts as fields of the subsystem, then update them in the `periodic()` method:
+
+```java
+private final Alert topDisconnectedAlert =
+    new Alert("Gripper/TopDisconnected", "Top gripper motor disconnected.", Alert.Level.HIGH);
+private final Alert bottomDisconnectedAlert =
+    new Alert(
+        "Gripper/BottomDisconnected", "Bottom gripper motor disconnected.", Alert.Level.HIGH);
+
+@Override
+public void periodic() {
+  roller.periodic();
+  topDisconnectedAlert.set(!roller.isConnected());
+  bottomDisconnectedAlert.set(!roller.getFollowerConnected()[0]);
+}
+```
+
+:::warning
+The first argument of an alert is its ID. Each ID must be unique, and must not match the name of a mechanism.
+:::
+
 ## Logged Fields
 
 Data is logged to AdvantageKit using the name of the mechanism. Outputs are found under `RealOutputs`, or `ReplayOutputs` during replay.
@@ -96,7 +122,7 @@ Data is logged to AdvantageKit using the name of the mechanism. Outputs are foun
 | `<name>/RobotComponents` | Output | `Pivot`, `LinearSystem` (when visualization is enabled) |
 
 :::warning
-Every mechanism must have a unique name. Otherwise, the mechanisms will overwrite each other's data.
+Every mechanism must have a unique name. Names are used for alerts as well as logging, so the robot code will **crash on startup** if two mechanisms share the same name.
 :::
 
 ## Accessing the IO Object

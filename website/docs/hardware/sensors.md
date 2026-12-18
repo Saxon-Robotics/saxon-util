@@ -18,8 +18,17 @@ The `EncoderIO` interface represents an absolute encoder. The following implemen
 Encoders are passed to a `Pivot` or `LinearSystem`, which updates and logs the encoder automatically:
 
 ```java
-EncoderIO encoder = new EncoderIOCANcoder(canBus, 7, encoderConfig);
-Pivot pivot = new Pivot("Arm", io, encoder);
+EncoderIO encoderIO =
+    switch (Constants.currentMode) {
+      case REAL ->
+          new EncoderIOCANcoder(
+              Constants.CANConstants.SUPERSTRUCTURE,
+              Constants.CANConstants.ARM_ENCODER,
+              ArmConstants.ENCODER_CONFIG);
+      // Disable the encoder in simulation and replay
+      default -> inputs -> {};
+    };
+Pivot pivot = new Pivot("Arm", pivotIO, encoderIO);
 
 // Get the position of the encoder
 Angle absolutePosition = pivot.getAbsolutePosition();
@@ -32,7 +41,7 @@ The CANcoder is updated at 100 Hz by default. To change this, provide a frequenc
 `EncoderIO` is a functional interface, so other encoders can be added using a lambda expression:
 
 ```java
-EncoderIO encoder =
+EncoderIO encoderIO =
     inputs -> {
       // Read data from the encoder
       inputs.connected = true;
@@ -40,34 +49,36 @@ EncoderIO encoder =
     };
 ```
 
-In simulation and replay, use an empty lambda expression to disable the encoder:
-
-```java
-EncoderIO encoder = inputs -> {};
-```
-
 ## Distance Sensors
 
 The `DistanceSensorIO` interface represents a distance sensor or beam break. Unlike encoders, distance sensors are updated and logged by your subsystem:
 
 ```java
-public class Indexer extends Subsystem {
-  private final DistanceSensorIO sensorIO;
-  private final DistanceSensorIOInputsAutoLogged inputs = new DistanceSensorIOInputsAutoLogged();
+public class Trader extends Subsystem {
+  private static final double LOADED_THRESHOLD_MM = 150.0;
 
-  public Indexer(DistanceSensorIO sensorIO) {
-    this.sensorIO = sensorIO;
+  private final DistanceSensorIO beambreak;
+  private final DistanceSensorIOInputsAutoLogged beambreakInputs =
+      new DistanceSensorIOInputsAutoLogged();
+
+  private final Alert beambreakDisconnectedAlert =
+      new Alert(
+          "Trader/BeambreakDisconnected", "Trader beam break disconnected.", Alert.Level.HIGH);
+
+  public Trader(DistanceSensorIO beambreak) {
+    this.beambreak = beambreak;
   }
 
   @Override
   public void periodic() {
-    sensorIO.updateInputs(inputs);
-    Logger.processInputs("Indexer/Sensor", inputs);
+    beambreak.updateInputs(beambreakInputs);
+    Logger.processInputs("Trader/DistanceSensor", beambreakInputs);
+    beambreakDisconnectedAlert.set(!beambreakInputs.connected);
   }
 
-  /** Returns whether a game piece is within 50 mm of the sensor. */
-  public boolean hasGamePiece() {
-    return inputs.connected && inputs.measurementValid && inputs.distanceMillimeters < 50.0;
+  public boolean isLoaded() {
+    return beambreakInputs.measurementValid
+        && beambreakInputs.distanceMillimeters < LOADED_THRESHOLD_MM;
   }
 }
 ```
@@ -81,5 +92,5 @@ saxon-util does not currently include a hardware implementation of `DistanceSens
 The `beambreakSim` method creates a simulated sensor from a `BooleanSupplier` and a threshold in millimeters. The distance is 1 mm below the threshold when the beam is broken, and 1 mm above it otherwise.
 
 ```java
-DistanceSensorIO sensorIO = DistanceSensorIO.beambreakSim(() -> simulatedPiece, 50.0);
+DistanceSensorIO beambreak = DistanceSensorIO.beambreakSim(() -> hasSimulatedPiece, 150.0);
 ```

@@ -11,44 +11,92 @@ The `MotorIOTalonFX` class controls motors with an integrated TalonFX, including
 Use the builder to create a `MotorIOTalonFX`. It requires the CAN bus, the CAN ID of the motor, and a `TalonFXConfiguration`:
 
 ```java
-MotorIOTalonFX io =
-    new MotorIOTalonFX.Builder(new CANBus(CANPort.CAN_S0), 1, talonConfig).build();
+RollerIO io =
+    new MotorIOTalonFX.Builder(
+            Constants.CANConstants.SUPERSTRUCTURE,
+            Constants.CANConstants.GRIPPER_TOP,
+            GripperConstants.MOTOR_CONFIG)
+        .build();
 ```
 
 :::note
 The constructors of `MotorIOTalonFX` are deprecated. Use the builder instead.
 :::
 
+## Configuring the Motor
+
+We recommend storing the configuration in the constants class of the subsystem. It should include the current limits, direction, neutral mode, and gains of the motor:
+
+```java
+public static final TalonFXConfiguration MOTOR_CONFIG =
+    new TalonFXConfiguration()
+        .withCurrentLimits(
+            new CurrentLimitsConfigs()
+                .withStatorCurrentLimit(40)
+                .withSupplyCurrentLimit(40)
+                .withStatorCurrentLimitEnable(true)
+                .withSupplyCurrentLimitEnable(true))
+        .withMotorOutput(
+            new MotorOutputConfigs()
+                .withInverted(InvertedValue.Clockwise_Positive)
+                .withNeutralMode(NeutralModeValue.Brake))
+        .withSlot0(new Slot0Configs().withKP(0.1).withKV(0.12));
+```
+
 ## Adding Followers
 
 Motors that power the same mechanism can be added as followers. Each follower requires a CAN ID and its alignment relative to the leader:
 
 ```java
-MotorIOTalonFX io =
-    new MotorIOTalonFX.Builder(canBus, 1, talonConfig)
-        .addFollower(2, MotorAlignmentValue.Aligned) // Same direction as the leader
-        .addFollower(3, MotorAlignmentValue.Opposed) // Opposite direction to the leader
+LinearSystemIO io =
+    new MotorIOTalonFX.Builder(
+            Constants.CANConstants.SUPERSTRUCTURE,
+            Constants.CANConstants.ELEVATOR_LEFT,
+            ElevatorConstants.MOTOR_CONFIG)
+        // Opposite direction to the leader
+        .addFollower(Constants.CANConstants.ELEVATOR_RIGHT, MotorAlignmentValue.Opposed)
         .build();
 ```
 
-The configuration of the leader is also applied to every follower.
+Use `MotorAlignmentValue.Aligned` if the follower spins in the same direction as the leader. The configuration of the leader is also applied to every follower.
 
 ## Gear Ratios
 
 Set `SensorToMechanismRatio` to the number of motor rotations per rotation of the mechanism. All positions and velocities are then measured at the mechanism.
 
 ```java
-// 12 motor rotations per mechanism rotation
-talonConfig.Feedback.SensorToMechanismRatio = 12.0;
+public static final double GEAR_RATIO = 9; // 9 motor rotations per drum rotation
+
+public static final TalonFXConfiguration MOTOR_CONFIG =
+    new TalonFXConfiguration()
+        .withFeedback(
+            new FeedbackConfigs()
+                .withFeedbackSensorSource(FeedbackSensorSourceValue.RotorSensor)
+                .withSensorToMechanismRatio(GEAR_RATIO));
 ```
 
 ## Position Requests
 
-Position control uses a `PositionVoltage` request by default. Other types can be selected using the builder:
+Position control uses a `PositionVoltage` request by default. Other types can be selected using the builder. For example, an elevator often uses Motion Magic to follow a smooth profile:
 
 ```java
-MotorIOTalonFX io =
-    new MotorIOTalonFX.Builder(canBus, 1, talonConfig)
+LinearSystemIO io =
+    new MotorIOTalonFX.Builder(
+            Constants.CANConstants.SUPERSTRUCTURE,
+            Constants.CANConstants.ELEVATOR_LEFT,
+            ElevatorConstants.MOTOR_CONFIG)
+        .addControlRequest(new MotionMagicVoltage(0))
+        .build();
+```
+
+Several requests can be added to the same motor:
+
+```java
+PivotIO io =
+    new MotorIOTalonFX.Builder(
+            Constants.CANConstants.SUPERSTRUCTURE,
+            Constants.CANConstants.ARM,
+            ArmConstants.PIVOT_CONFIG)
         .addControlRequest(new MotionMagicVoltage(0)) // Index 0
         .addControlRequest(new PositionVoltage(0).withSlot(1)) // Index 1
         .build();
@@ -64,29 +112,38 @@ Velocity control always uses a `VelocityVoltage` request with the gains from `Sl
 
 ## Using a CANcoder
 
-A CANcoder can be used as the feedback source of the motor. Provide the same encoder to both the motor and the mechanism:
+A CANcoder can be used as the feedback source of the motor. Set the source and the CAN ID of the encoder in the configuration. If the encoder is mounted 1:1 with the mechanism, set the gear ratio using `RotorToSensorRatio`:
 
 ```java
-// Create the encoder
-EncoderIOCANcoder encoder = new EncoderIOCANcoder(canBus, 7, encoderConfig);
-
-// Use the encoder as the feedback source
-MotorIOTalonFX io =
-    new MotorIOTalonFX.Builder(canBus, 4, talonConfig).addCANCoder(encoder).build();
-
-// Log the position of the encoder
-Pivot pivot = new Pivot("Arm", io, encoder);
+public static final TalonFXConfiguration PIVOT_CONFIG =
+    new TalonFXConfiguration()
+        .withFeedback(
+            new FeedbackConfigs()
+                .withFeedbackSensorSource(FeedbackSensorSourceValue.FusedCANcoder)
+                .withFeedbackRemoteSensorID(Constants.CANConstants.ARM_ENCODER)
+                .withRotorToSensorRatio(GEAR_RATIO));
 ```
 
-The gear ratios must be configured differently when using a CANcoder. If the encoder is mounted 1:1 with the mechanism, use the following configuration:
+Next, create the encoder and pass it to the mechanism. This applies the encoder's configuration and logs its position:
 
 ```java
-talonConfig.Feedback.RotorToSensorRatio = 75.0; // Motor to CANcoder
-talonConfig.Feedback.SensorToMechanismRatio = 1.0; // CANcoder to mechanism
+EncoderIO encoderIO =
+    new EncoderIOCANcoder(
+        Constants.CANConstants.SUPERSTRUCTURE,
+        Constants.CANConstants.ARM_ENCODER,
+        ArmConstants.ENCODER_CONFIG);
+
+Pivot pivot = new Pivot("Arm", pivotIO, encoderIO);
 ```
+
+See the [example arm subsystem](../mechanisms/pivot.mdx#example-subsystem) for the complete code.
 
 :::info
-The `addCANCoder` method uses the `FusedCANcoder` feedback source, which requires [Phoenix Pro](https://v6.docs.ctr-electronics.com). To use another source, set `FeedbackSensorSource` and `FeedbackRemoteSensorID` in the configuration and do not call `addCANCoder`.
+The `FusedCANcoder` feedback source requires [Phoenix Pro](https://v6.docs.ctr-electronics.com). Use `RemoteCANcoder` if your devices are not licensed.
+:::
+
+:::tip
+The `addCANCoder` method of the builder can be used instead of setting the source and CAN ID in the configuration. It always uses `FusedCANcoder`, and the gear ratio must still be configured.
 :::
 
 ## Custom Control Requests
@@ -96,14 +153,17 @@ Any other Phoenix 6 control request can be added as a function. Callbacks can al
 ```java
 TorqueCurrentFOC torqueRequest = new TorqueCurrentFOC(0);
 
-MotorIOTalonFX io =
-    new MotorIOTalonFX.Builder(canBus, 1, talonConfig)
+RollerIO io =
+    new MotorIOTalonFX.Builder(
+            Constants.CANConstants.SUPERSTRUCTURE,
+            Constants.CANConstants.GRIPPER_TOP,
+            GripperConstants.MOTOR_CONFIG)
         // Index 0
         .addControlRequest((motor, output) -> motor.setControl(torqueRequest.withOutput(output)))
         // Index 1
         .addCallback(motor -> motor.clearStickyFaults())
         .build();
-Roller roller = new Roller("Intake", io);
+Roller roller = new Roller("Gripper", io);
 
 // Run the custom request with an output of 40 amps
 roller.getIO().setOutput(0, 40.0);
@@ -129,8 +189,11 @@ The update frequency of each signal can be changed to reduce CAN bus utilization
 | All other signals | 4 Hz | `setOptimizedSignalFrequency` |
 
 ```java
-MotorIOTalonFX io =
-    new MotorIOTalonFX.Builder(canBus, 1, talonConfig)
-        .setSignalUpdateFrequency(50.0, 20.0)
+RollerIO io =
+    new MotorIOTalonFX.Builder(
+            Constants.CANConstants.SUPERSTRUCTURE,
+            Constants.CANConstants.TRADER_BELTS,
+            TraderConstants.MOTOR_CONFIG)
+        .setSignalUpdateFrequency(50.0, 50.0)
         .build();
 ```

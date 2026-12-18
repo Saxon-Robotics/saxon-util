@@ -14,55 +14,38 @@ The `Roller` class controls mechanisms that spin freely, such as intakes, indexe
 A roller requires a name, which is used for logging, and an IO object:
 
 ```java
-Roller roller = new Roller("Intake", io);
+Roller roller = new Roller("Gripper", io);
 ```
 
 Rollers coast when stopped by default. To use brake mode instead, add a third argument:
 
 ```java
-Roller roller = new Roller("Indexer", io, () -> true);
+Roller roller = new Roller("Gripper", io, () -> true);
 ```
 
 ## Controlling the Roller
 
 ```java
-// Run at 6 volts
-roller.runVoltage(6.0);
+// Run at 7 volts
+roller.runVoltage(GripperConstants.VOLTAGE);
 
-// Run at 40 rotations per second
-roller.runVelocity(40.0);
+// Run at 50 rotations per second
+roller.runVelocity(GripperConstants.RPS);
 
 // Stop the roller
 roller.stop();
 ```
 
-Velocity control runs on the motor controller. Gains must be set in the configuration of the motor:
-
-<Tabs groupId="motor-controller">
-<TabItem value="talonfx" label="TalonFX" default>
-
-```java
-talonConfig.Slot0.kP = 0.3;
-talonConfig.Slot0.kV = 0.12;
-```
-
-</TabItem>
-<TabItem value="sparkmax" label="SPARK MAX">
-
-```java
-sparkConfig.closedLoop.pid(0.0001, 0.0, 0.0);
-sparkConfig.closedLoop.feedForward.kV(0.0021);
-```
-
-</TabItem>
-</Tabs>
+Velocity control runs on the motor controller, so gains must be set in the configuration of the motor. We recommend storing the configuration in the constants class of the subsystem. See [Your First Subsystem](../getting-started.mdx#step-2-defining-the-subsystem-constants) for an example.
 
 ## Reading the Velocity
 
-Use `getVelocityRPS()` to get the velocity in rotations per second. For example, this can be used to check whether a flywheel is ready to shoot:
+Use `getVelocityRPS()` to get the velocity in rotations per second:
 
 ```java
-boolean atSetpoint = Math.abs(roller.getVelocityRPS() - 40.0) < 2.0;
+public double getVelocityRPS() {
+  return roller.getVelocityRPS();
+}
 ```
 
 The `getVelocity()` method returns the same value as an `AngularVelocity`.
@@ -86,9 +69,83 @@ talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
 All velocities are measured at the **motor**. Apply the gear ratio when sending requests and reading data.
 
 ```java
-roller.runVelocity(40.0 * gearRatio);
+roller.runVelocity(GripperConstants.RPS * gearRatio);
 double rollerVelocity = roller.getVelocityRPS() / gearRatio;
 ```
 
 </TabItem>
 </Tabs>
+
+## Detecting Game Pieces
+
+A roller can detect game pieces without an additional sensor. When a game piece is held, the roller slows down and its current increases. The example below is based on our 2026 BunnyBots gripper, and checks for both conditions:
+
+```java
+public class Gripper extends Subsystem {
+  private static final double VELOCITY_THRESHOLD = 0.5; // Rotations per second
+  private static final double STATOR_THRESHOLD = 10.0; // Amps
+
+  private final Roller roller;
+
+  private final Debouncer pieceDebouncer = new Debouncer(0.06, Debouncer.DebounceType.RISING);
+  private boolean wasAboveThreshold;
+  private boolean isLoaded;
+
+  public Gripper(RollerIO io) {
+    roller = new Roller("Gripper", io, () -> true);
+  }
+
+  @Override
+  public void periodic() {
+    roller.periodic();
+  }
+
+  public Command intake() {
+    return startRun(
+            () -> {
+              wasAboveThreshold = false;
+              roller.runVelocity(-GripperConstants.RPS);
+            },
+            () -> {
+              if (hasGamePiece()) {
+                isLoaded = true;
+              }
+            })
+        .whenExited(roller::stop)
+        .named("Gripper Intake");
+  }
+
+  public Command eject() {
+    return startEnd(
+            () -> roller.runVoltage(GripperConstants.VOLTAGE),
+            () -> {
+              roller.stop();
+              isLoaded = false;
+            })
+        .named("Gripper Eject");
+  }
+
+  private boolean hasGamePiece() {
+    double speed = Math.abs(roller.getVelocityRPS());
+
+    // Wait for the roller to spin up before checking for a game piece
+    if (speed >= VELOCITY_THRESHOLD) {
+      wasAboveThreshold = true;
+    }
+
+    return pieceDebouncer.calculate(
+        wasAboveThreshold
+            && speed < VELOCITY_THRESHOLD
+            && Math.abs(roller.getStatorCurrentAmps()) > STATOR_THRESHOLD);
+  }
+
+  @AutoLogOutput(key = "Gripper/HasGamePiece")
+  public boolean isLoaded() {
+    return isLoaded;
+  }
+}
+```
+
+:::tip
+The thresholds depend on the mechanism and the game piece. Use AdvantageScope to compare the velocity and current with and without a game piece.
+:::

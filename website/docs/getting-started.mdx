@@ -7,16 +7,31 @@ import TabItem from '@theme/TabItem';
 
 # Your First Subsystem
 
-This guide walks through creating an intake subsystem with a single roller. The finished subsystem can be controlled by a driver, run in a physics simulation, and replayed from a log file.
+This guide walks through creating a gripper subsystem with two motors. The finished subsystem can be controlled by an operator, run in a physics simulation, and replayed from a log file.
 
-## Step 1: Defining the Robot Mode
+The structure is based on the code for our 2026 BunnyBots robot. Each subsystem has its own package with two files:
 
-The robot code needs to know whether it is running on a real robot, in simulation, or in log replay. Create a `Constants` class with an enum for each mode:
+```text
+first/robot
+├── Constants.java
+├── Robot.java
+├── RobotContainer.java
+└── subsystems
+    └── gripper
+        ├── Gripper.java
+        └── GripperConstants.java
+```
+
+## Step 1: Defining the Robot Constants
+
+The `Constants` class contains values that are used throughout the robot code, including the current mode, controller ports, and CAN IDs. The mode is used to select between real hardware, simulation, and log replay.
 
 ```java
 package first.robot;
 
+import com.ctre.phoenix6.CANBus;
 import org.wpilib.framework.RobotBase;
+import org.wpilib.hardware.bus.CANPort;
 
 public final class Constants {
   // Change this to REPLAY when replaying a log file
@@ -33,81 +48,62 @@ public final class Constants {
     /** Replaying from a log file. */
     REPLAY
   }
-}
-```
 
-## Step 2: Creating the Subsystem
-
-The subsystem contains a `Roller`, which is the class used to control any freely spinning mechanism. The hardware is passed to the constructor as a `RollerIO` object, so the subsystem works the same way in every mode.
-
-```java
-package first.robot;
-
-import org.saxonrobotics.saxonutil.lib.io.motors.roller.Roller;
-import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
-import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
-import org.wpilib.command3.Command;
-
-public class Intake extends Subsystem {
-  private final Roller roller;
-
-  public Intake(RollerIO io) {
-    roller = new Roller("Intake", io);
+  public static final class ControllerConstants {
+    public static final int DRIVER_CONTROLLER_PORT = 0;
+    public static final int OPERATOR_CONTROLLER_PORT = 1;
   }
 
-  @Override
-  public void periodic() {
-    roller.periodic(); // Update and log inputs
-  }
-
-  /** Runs the intake at 30 rotations per second until interrupted. */
-  public Command intake() {
-    return startEnd(() -> roller.runVelocity(30.0), roller::stop).named("Intake");
-  }
-
-  /** Runs the intake backwards at 6 volts until interrupted. */
-  public Command eject() {
-    return startEnd(() -> roller.runVoltage(-6.0), roller::stop).named("Eject");
+  public static final class CANConstants {
+    public static final CANBus SUPERSTRUCTURE = new CANBus(CANPort.CAN_S0);
+    public static final int ELEVATOR_LEFT = 1;
+    public static final int ELEVATOR_RIGHT = 2;
+    public static final int GRIPPER_TOP = 3;
+    public static final int GRIPPER_BOTTOM = 4;
+    public static final int ARM = 5;
+    public static final int ARM_ENCODER = 6;
+    public static final int TRADER_BELTS = 10;
+    public static final int TRADER_ROLLER = 11;
   }
 }
 ```
 
-:::warning
-Always call the `periodic()` method of each mechanism at the start of the subsystem's `periodic()` method. Otherwise, its inputs will never be updated.
-:::
+## Step 2: Defining the Subsystem Constants
 
-## Step 3: Creating the IO Implementations
-
-Next, choose which hardware implementation to use in each mode. Select the tab for your motor controller:
+Next, create a constants class for the gripper. It contains the speeds, physical properties, and motor configuration. Select the tab for your motor controller:
 
 <Tabs groupId="motor-controller">
 <TabItem value="talonfx" label="TalonFX" default>
 
 ```java
-private static RollerIO createIntakeIO() {
-  return switch (Constants.currentMode) {
-    // Real robot, instantiate hardware IO implementation
-    case REAL -> {
-      TalonFXConfiguration config =
-          new TalonFXConfiguration().withSlot0(new Slot0Configs().withKP(0.3).withKV(0.12));
-      yield new MotorIOTalonFX.Builder(new CANBus(CANPort.CAN_S0), 1, config).build();
-    }
+package first.robot.subsystems.gripper;
 
-    // Sim robot, instantiate physics sim IO implementation
-    case SIM ->
-        new RollerIOSim(
-            DCMotor.getKrakenX60(1),
-            new MotorIO.RotationalMechanismConstraints(
-                1.0, // Gear ratio
-                0.01, // Moment of inertia (kg * m^2)
-                0, 0, 0, 0), // Not used by rollers
-            0.3, // kP
-            0.0, // kD
-            0); // Number of followers
+import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
+import com.ctre.phoenix6.configs.MotorOutputConfigs;
+import com.ctre.phoenix6.configs.Slot0Configs;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
+import com.ctre.phoenix6.signals.InvertedValue;
+import com.ctre.phoenix6.signals.NeutralModeValue;
 
-    // Replayed robot, disable IO implementation
-    case REPLAY -> new RollerIO() {};
-  };
+public final class GripperConstants {
+  public static final double RPS = 50;
+  public static final double VOLTAGE = 7.0;
+
+  public static final double MOI = 0.002; // kg * m^2
+
+  public static final TalonFXConfiguration MOTOR_CONFIG =
+      new TalonFXConfiguration()
+          .withCurrentLimits(
+              new CurrentLimitsConfigs()
+                  .withStatorCurrentLimit(40)
+                  .withSupplyCurrentLimit(40)
+                  .withStatorCurrentLimitEnable(true)
+                  .withSupplyCurrentLimitEnable(true))
+          .withMotorOutput(
+              new MotorOutputConfigs()
+                  .withInverted(InvertedValue.Clockwise_Positive)
+                  .withNeutralMode(NeutralModeValue.Brake))
+          .withSlot0(new Slot0Configs().withKP(0.1).withKV(0.12));
 }
 ```
 
@@ -115,31 +111,29 @@ private static RollerIO createIntakeIO() {
 <TabItem value="sparkmax" label="SPARK MAX">
 
 ```java
-private static RollerIO createIntakeIO() {
-  return switch (Constants.currentMode) {
-    // Real robot, instantiate hardware IO implementation
-    case REAL -> {
-      SparkMaxConfig config = new SparkMaxConfig();
-      config.closedLoop.pid(0.0001, 0.0, 0.0);
-      config.closedLoop.feedForward.kV(0.0021);
-      yield new MotorIOSparkMax(CANPort.CAN_S0, 1, config);
-    }
+package first.robot.subsystems.gripper;
 
-    // Sim robot, instantiate physics sim IO implementation
-    case SIM ->
-        new RollerIOSim(
-            DCMotor.getNEO(1),
-            new MotorIO.RotationalMechanismConstraints(
-                1.0, // Gear ratio
-                0.01, // Moment of inertia (kg * m^2)
-                0, 0, 0, 0), // Not used by rollers
-            0.3, // kP
-            0.0, // kD
-            0); // Number of followers
+import com.revrobotics.spark.config.ClosedLoopConfig;
+import com.revrobotics.spark.config.FeedForwardConfig;
+import com.revrobotics.spark.config.SparkBaseConfig;
+import com.revrobotics.spark.config.SparkMaxConfig;
 
-    // Replayed robot, disable IO implementation
-    case REPLAY -> new RollerIO() {};
-  };
+public final class GripperConstants {
+  public static final double RPS = 50;
+  public static final double VOLTAGE = 7.0;
+
+  public static final double MOI = 0.002; // kg * m^2
+
+  public static final SparkBaseConfig MOTOR_CONFIG =
+      new SparkMaxConfig()
+          .smartCurrentLimit(40)
+          .voltageCompensation(12.0)
+          .inverted(false)
+          .idleMode(SparkBaseConfig.IdleMode.kBrake)
+          .apply(
+              new ClosedLoopConfig()
+                  .pid(0.0001, 0.0, 0.0)
+                  .apply(new FeedForwardConfig().kV(0.0021)));
 }
 ```
 
@@ -147,34 +141,250 @@ private static RollerIO createIntakeIO() {
 </Tabs>
 
 :::note
-The gains above are examples and must be tuned for your mechanism. This example also assumes a 1:1 gear ratio. For other ratios, see the [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios) pages.
+The values above are examples and must be tuned for your mechanism. They also assume a 1:1 gear ratio. For other ratios, see the [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios) pages.
 :::
 
-## Step 4: Updating the Robot Class
+## Step 3: Creating the Subsystem
 
-Finally, create the subsystem and bind its commands to controller buttons in the `Robot` class. Include the `createIntakeIO` method from the previous step, along with its imports.
+The subsystem contains a `Roller`, which is the class used to control any freely spinning mechanism. The constructor uses the current mode to choose an IO implementation. This is the only part of the subsystem that depends on the hardware.
+
+<Tabs groupId="motor-controller">
+<TabItem value="talonfx" label="TalonFX" default>
+
+```java
+package first.robot.subsystems.gripper;
+
+import com.ctre.phoenix6.signals.MotorAlignmentValue;
+import first.robot.Constants;
+import org.saxonrobotics.saxonutil.lib.io.motors.MotorIO;
+import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOTalonFX;
+import org.saxonrobotics.saxonutil.lib.io.motors.roller.Roller;
+import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
+import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIOSim;
+import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
+import org.wpilib.command3.Command;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.util.Alert;
+
+public class Gripper extends Subsystem {
+  private final Roller roller;
+
+  private final Alert topDisconnectedAlert =
+      new Alert("Gripper/TopDisconnected", "Top gripper motor disconnected.", Alert.Level.HIGH);
+  private final Alert bottomDisconnectedAlert =
+      new Alert(
+          "Gripper/BottomDisconnected", "Bottom gripper motor disconnected.", Alert.Level.HIGH);
+
+  public Gripper() {
+    RollerIO io =
+        switch (Constants.currentMode) {
+          // Real robot, instantiate hardware IO implementation
+          case REAL ->
+              new MotorIOTalonFX.Builder(
+                      Constants.CANConstants.SUPERSTRUCTURE,
+                      Constants.CANConstants.GRIPPER_TOP,
+                      GripperConstants.MOTOR_CONFIG)
+                  .addFollower(Constants.CANConstants.GRIPPER_BOTTOM, MotorAlignmentValue.Aligned)
+                  .build();
+
+          // Sim robot, instantiate physics sim IO implementation
+          case SIM ->
+              new RollerIOSim(
+                  DCMotor.getKrakenX44(2),
+                  new MotorIO.RotationalMechanismConstraints(1, GripperConstants.MOI, 0, 0, 0, 0),
+                  0.5,
+                  0,
+                  1);
+
+          // Replayed robot, disable IO implementation
+          case REPLAY -> new RollerIO() {};
+        };
+    roller = new Roller("Gripper", io, () -> true); // Always use brake mode
+  }
+
+  @Override
+  public void periodic() {
+    roller.periodic(); // Update and log inputs
+    topDisconnectedAlert.set(!roller.isConnected());
+    bottomDisconnectedAlert.set(!roller.getFollowerConnected()[0]);
+  }
+
+  /** Runs the gripper inwards until interrupted. */
+  public Command intake() {
+    return startEnd(() -> roller.runVelocity(-GripperConstants.RPS), roller::stop)
+        .named("Gripper Intake");
+  }
+
+  /** Runs the gripper outwards until interrupted. */
+  public Command eject() {
+    return startEnd(() -> roller.runVoltage(GripperConstants.VOLTAGE), roller::stop)
+        .named("Gripper Eject");
+  }
+}
+```
+
+</TabItem>
+<TabItem value="sparkmax" label="SPARK MAX">
+
+```java
+package first.robot.subsystems.gripper;
+
+import first.robot.Constants;
+import org.saxonrobotics.saxonutil.lib.io.motors.MotorIO;
+import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOSparkMax;
+import org.saxonrobotics.saxonutil.lib.io.motors.roller.Roller;
+import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
+import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIOSim;
+import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
+import org.wpilib.command3.Command;
+import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.util.Alert;
+
+public class Gripper extends Subsystem {
+  private final Roller roller;
+
+  private final Alert topDisconnectedAlert =
+      new Alert("Gripper/TopDisconnected", "Top gripper motor disconnected.", Alert.Level.HIGH);
+  private final Alert bottomDisconnectedAlert =
+      new Alert(
+          "Gripper/BottomDisconnected", "Bottom gripper motor disconnected.", Alert.Level.HIGH);
+
+  public Gripper() {
+    RollerIO io =
+        switch (Constants.currentMode) {
+          // Real robot, instantiate hardware IO implementation
+          case REAL ->
+              new MotorIOSparkMax(
+                  CANPort.CAN_S0,
+                  Constants.CANConstants.GRIPPER_TOP,
+                  GripperConstants.MOTOR_CONFIG,
+                  new int[] {Constants.CANConstants.GRIPPER_BOTTOM},
+                  new boolean[] {false});
+
+          // Sim robot, instantiate physics sim IO implementation
+          case SIM ->
+              new RollerIOSim(
+                  DCMotor.getNEO(2),
+                  new MotorIO.RotationalMechanismConstraints(1, GripperConstants.MOI, 0, 0, 0, 0),
+                  0.5,
+                  0,
+                  1);
+
+          // Replayed robot, disable IO implementation
+          case REPLAY -> new RollerIO() {};
+        };
+    roller = new Roller("Gripper", io, () -> true); // Always use brake mode
+  }
+
+  @Override
+  public void periodic() {
+    roller.periodic(); // Update and log inputs
+    topDisconnectedAlert.set(!roller.isConnected());
+    bottomDisconnectedAlert.set(!roller.getFollowerConnected()[0]);
+  }
+
+  /** Runs the gripper inwards until interrupted. */
+  public Command intake() {
+    return startEnd(() -> roller.runVelocity(-GripperConstants.RPS), roller::stop)
+        .named("Gripper Intake");
+  }
+
+  /** Runs the gripper outwards until interrupted. */
+  public Command eject() {
+    return startEnd(() -> roller.runVoltage(GripperConstants.VOLTAGE), roller::stop)
+        .named("Gripper Eject");
+  }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::warning
+Always call the `periodic()` method of each mechanism at the start of the subsystem's `periodic()` method. Otherwise, its inputs will never be updated.
+:::
+
+## Step 4: Creating the Robot Container
+
+The `RobotContainer` class creates each subsystem and binds its commands to controller buttons:
 
 ```java
 package first.robot;
 
-import org.littletonrobotics.junction.LoggedRobot;
-import org.saxonrobotics.saxonutil.lib.subsystems.SubsystemManager;
-import org.wpilib.command3.Scheduler;
+import first.robot.Constants.ControllerConstants;
+import first.robot.subsystems.gripper.Gripper;
 import org.wpilib.command3.button.CommandXboxController;
 
+public class RobotContainer {
+  // Subsystems
+  private final Gripper gripper;
+
+  // Controllers
+  private final CommandXboxController operatorController =
+      new CommandXboxController(ControllerConstants.OPERATOR_CONTROLLER_PORT);
+
+  public RobotContainer() {
+    gripper = new Gripper();
+
+    // Configure the trigger bindings
+    configureBindings();
+  }
+
+  private void configureBindings() {
+    operatorController.b().whileTrue(gripper.intake());
+    operatorController.y().whileTrue(gripper.eject());
+  }
+}
+```
+
+## Step 5: Updating the Robot Class
+
+Finally, configure AdvantageKit and create the `RobotContainer` in the `Robot` class. The `robotPeriodic()` method updates every subsystem and then runs the command scheduler.
+
+```java
+package first.robot;
+
+import org.littletonrobotics.junction.LogFileUtil;
+import org.littletonrobotics.junction.LoggedRobot;
+import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.networktables.NT4Publisher;
+import org.littletonrobotics.junction.wpilog.WPILOGReader;
+import org.littletonrobotics.junction.wpilog.WPILOGWriter;
+import org.saxonrobotics.saxonutil.lib.subsystems.SubsystemManager;
+import org.wpilib.command3.Scheduler;
+
 public class Robot extends LoggedRobot {
-  private final CommandXboxController driver = new CommandXboxController(0);
-  private final Intake intake;
+  private final RobotContainer robotContainer;
 
   public Robot() {
-    // ... (AdvantageKit configuration)
+    // Set up data receivers & replay source
+    switch (Constants.currentMode) {
+      case REAL:
+        // Running on a real robot, log to a file and NetworkTables
+        Logger.addDataReceiver(new WPILOGWriter());
+        Logger.addDataReceiver(new NT4Publisher());
+        break;
 
-    // Create subsystems after starting the logger
-    intake = new Intake(createIntakeIO());
+      case SIM:
+        // Running a physics simulator, log to NetworkTables
+        Logger.addDataReceiver(new NT4Publisher());
+        break;
 
-    // Configure button bindings
-    driver.a().whileTrue(intake.intake());
-    driver.b().whileTrue(intake.eject());
+      case REPLAY:
+        // Replaying a log, set up replay source
+        setUseTiming(false); // Run as fast as possible
+        String logPath = LogFileUtil.findReplayLog();
+        Logger.setReplaySource(new WPILOGReader(logPath));
+        Logger.addDataReceiver(new WPILOGWriter(LogFileUtil.addPathSuffix(logPath, "_sim")));
+        break;
+    }
+
+    // Start logging! No more data receivers, replay sources, or metadata values may be added.
+    Logger.start();
+
+    // Instantiate the RobotContainer, which creates subsystems and button bindings
+    robotContainer = new RobotContainer();
   }
 
   @Override
@@ -182,8 +392,6 @@ public class Robot extends LoggedRobot {
     SubsystemManager.getInstance().periodic(); // Run the periodic method of every subsystem
     Scheduler.getDefault().run(); // Run the command scheduler
   }
-
-  // ... (createIntakeIO method)
 }
 ```
 
@@ -191,13 +399,20 @@ public class Robot extends LoggedRobot {
 Call `SubsystemManager.getInstance().periodic()` before running the scheduler. This makes sure that commands always use the latest sensor data.
 :::
 
-## Step 5: Viewing the Data
+## Step 6: Viewing the Data
 
-Start the robot simulation and connect to it using [AdvantageScope](https://docs.advantagescope.org). Enable the robot and hold the A button to run the intake. The following fields should update:
+Start the robot simulation and connect to it using [AdvantageScope](https://docs.advantagescope.org). Enable the robot and hold the B button on the operator controller to run the gripper. The following fields should update:
 
-- `Intake/VelocityRPS`: The measured velocity of the roller
-- `Intake/AppliedVoltage`: The voltage applied to the motor
-- `RealOutputs/Intake/SetpointRPS`: The requested velocity
-- `RealOutputs/Intake/MotorMode`: The current control mode
+- `Gripper/VelocityRPS`: The measured velocity of the gripper
+- `Gripper/AppliedVoltage`: The voltage applied to the motors
+- `RealOutputs/Gripper/SetpointRPS`: The requested velocity
+- `RealOutputs/Gripper/MotorMode`: The current control mode
 
 See [Logged Fields](mechanisms/common.md#logged-fields) for a full list. If the values are not changing, check the [Common Issues](common-issues.md) page.
+
+## Next Steps
+
+The following pages include complete examples for other types of mechanisms:
+
+- [Arm](mechanisms/pivot.mdx#example-subsystem), using a `Pivot` and a CANcoder
+- [Elevator](mechanisms/linear-system.mdx#example-subsystem), using a `LinearSystem` with two motors

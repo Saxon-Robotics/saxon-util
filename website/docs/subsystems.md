@@ -19,24 +19,70 @@ To create a subsystem, extend the `Subsystem` class and override any of the foll
 | `disable()` | Runs once when the robot is disabled |
 
 ```java
-public class Arm extends Subsystem {
-  private final Pivot pivot;
+public class Trader extends Subsystem {
+  private final Roller roller;
 
-  public Arm(PivotIO io) {
-    pivot = new Pivot("Arm", io);
+  private final Alert disconnectedAlert =
+      new Alert("Trader/Disconnected", "Trader motor disconnected.", Alert.Level.HIGH);
+
+  public Trader() {
+    RollerIO io =
+        switch (Constants.currentMode) {
+          case REAL ->
+              new MotorIOTalonFX.Builder(
+                      Constants.CANConstants.SUPERSTRUCTURE,
+                      Constants.CANConstants.TRADER_BELTS,
+                      TraderConstants.MOTOR_CONFIG)
+                  .build();
+          case SIM ->
+              new RollerIOSim(
+                  DCMotor.getKrakenX60(1),
+                  new MotorIO.RotationalMechanismConstraints(1, TraderConstants.MOI, 0, 0, 0, 0),
+                  0.5,
+                  0,
+                  0);
+          case REPLAY -> new RollerIO() {};
+        };
+    roller = new Roller("Trader", io, () -> true);
   }
 
   @Override
   public void periodic() {
-    pivot.periodic(); // Update and log inputs
+    roller.periodic(); // Update and log inputs
+    disconnectedAlert.set(!roller.isConnected());
   }
 
-  @Override
-  public void disable() {
-    pivot.stop(); // Release the arm when the robot is disabled
+  public Command eject() {
+    return startEnd(() -> roller.runVelocity(TraderConstants.RPS), roller::stop)
+        .named("Trader Eject");
+  }
+
+  public Command reverse() {
+    return startEnd(() -> roller.runVelocity(-TraderConstants.RPS), roller::stop)
+        .named("Trader Reverse");
   }
 }
 ```
+
+For a complete guide, see [Your First Subsystem](getting-started.mdx).
+
+## Enabling and Disabling
+
+The `enable()` and `disable()` methods are useful for changing the behavior of a mechanism when it is not in use. For example, an arm can be released when the robot is disabled, so that it can be moved by hand:
+
+```java
+@Override
+public void enable() {
+  pivot.stop(); // Brake
+}
+
+@Override
+public void disable() {
+  pivot.stop(); // Coast
+}
+```
+
+A `Pivot` selects brake or coast mode based on whether the robot is enabled. See [Neutral Mode](mechanisms/common.md#neutral-mode) for more information.
 
 ## Subsystem Manager
 
@@ -65,8 +111,9 @@ boolean enabled = SubsystemManager.getInstance().isRobotEnabled();
 The `Subsystem` class includes the `startEnd`, `runEnd`, and `startRun` factories. Commands created with these methods automatically require the subsystem.
 
 ```java
-public Command stow() {
-  return runEnd(() -> pivot.runPosition(Degrees.of(0)), pivot::stop).named("Stow");
+public Command eject() {
+  return startEnd(() -> roller.runVoltage(GripperConstants.VOLTAGE), roller::stop)
+      .named("Gripper Eject");
 }
 ```
 

@@ -17,8 +17,8 @@ Linear systems are created using a builder. The example below creates a two-stag
 LinearSystem elevator =
     new LinearSystem.Builder("Elevator", io)
         .configureMotionConversion(
-            2, // Number of stages
-            0.02) // Drum radius in meters
+            ElevatorConstants.NUM_STAGES,
+            ElevatorConstants.DRUM_RADIUS) // Meters
         .build();
 ```
 
@@ -35,8 +35,8 @@ The following builder methods are available:
 ## Controlling the LinearSystem
 
 ```java
-// Move to a height of 1.2 meters
-elevator.runPosition(Meters.of(1.2));
+// Move to a height of 21 inches
+elevator.runPosition(Inches.of(21));
 
 // Move to a specific angle
 elevator.runPosition(Rotations.of(5));
@@ -92,7 +92,9 @@ Divide the drum radius by the gear ratio when creating the mechanism.
 ```java
 LinearSystem elevator =
     new LinearSystem.Builder("Elevator", io)
-        .configureMotionConversion(1, drumRadiusMeters / gearRatio)
+        .configureMotionConversion(
+            ElevatorConstants.NUM_STAGES,
+            ElevatorConstants.DRUM_RADIUS / ElevatorConstants.GEAR_RATIO)
         .build();
 ```
 
@@ -118,9 +120,253 @@ Each stage can be displayed on a 3D robot model in [AdvantageScope](https://docs
 ```java
 LinearSystem elevator =
     new LinearSystem.Builder("Elevator", io)
-        .configureMotionConversion(2, 0.02)
+        .configureMotionConversion(ElevatorConstants.NUM_STAGES, ElevatorConstants.DRUM_RADIUS)
         .enableVisualization()
         .build();
 ```
 
 An array of poses is logged to `<name>/RobotComponents`, with one pose for each stage. The last pose is the carriage. All of the poses move vertically from the origin of the robot.
+
+## Example Subsystem
+
+The following example is based on the elevator of our 2026 BunnyBots robot. It has two stages and is powered by two Kraken X60 motors.
+
+### Constants
+
+```java
+package first.robot.subsystems.elevator;
+
+import static org.wpilib.units.Units.Inches;
+
+import com.ctre.phoenix6.configs.*;
+import com.ctre.phoenix6.signals.*;
+import org.wpilib.math.util.Units;
+import org.wpilib.units.measure.Distance;
+
+public final class ElevatorConstants {
+  public static final double SETPOINT_TOLERANCE = Units.inchesToMeters(1.5); // Meters
+
+  public static final double MAX_MANUAL_VELOCITY = 5; // Drum rotations per second
+  public static final double HOMING_VOLTAGE = 1.0;
+  public static final double HOMING_VELOCITY_THRESHOLD = 0.1; // Radians per second
+
+  // Physical constraints
+  public static final int NUM_STAGES = 2;
+  public static final double GEAR_RATIO = 9;
+  public static final double CARRIAGE_MASS = Units.lbsToKilograms(13.0); // Kilograms
+  public static final double DRUM_RADIUS = Units.inchesToMeters(0.8785); // Meters
+  public static final double MIN_HEIGHT_METERS = 0;
+  public static final double MAX_HEIGHT_METERS = Units.inchesToMeters(45);
+
+  // Motion profile, measured at the drum
+  public static final double MAX_VELOCITY = 8; // Rotations per second
+  public static final double MAX_ACCELERATION = 40; // Rotations per second squared
+
+  public enum Setpoint {
+    STOWED(Inches.of(0)),
+    RAMP(Inches.of(4)),
+    L1(Inches.of(21)),
+    L2(Inches.of(35.5));
+
+    public final Distance height;
+
+    Setpoint(Distance height) {
+      this.height = height;
+    }
+  }
+
+  public static final TalonFXConfiguration MOTOR_CONFIG =
+      new TalonFXConfiguration()
+          .withCurrentLimits(
+              new CurrentLimitsConfigs()
+                  .withStatorCurrentLimit(80)
+                  .withSupplyCurrentLimit(60)
+                  .withStatorCurrentLimitEnable(true)
+                  .withSupplyCurrentLimitEnable(true))
+          .withMotorOutput(
+              new MotorOutputConfigs()
+                  .withInverted(InvertedValue.Clockwise_Positive)
+                  .withNeutralMode(NeutralModeValue.Brake))
+          .withFeedback(
+              new FeedbackConfigs()
+                  .withFeedbackSensorSource(FeedbackSensorSourceValue.RotorSensor)
+                  .withSensorToMechanismRatio(GEAR_RATIO))
+          .withSlot0(
+              new Slot0Configs()
+                  .withKP(20)
+                  .withKV(1.08)
+                  .withKG(0.35)
+                  .withGravityType(GravityTypeValue.Elevator_Static))
+          .withMotionMagic(
+              new MotionMagicConfigs()
+                  .withMotionMagicCruiseVelocity(MAX_VELOCITY)
+                  .withMotionMagicAcceleration(MAX_ACCELERATION));
+}
+```
+
+### Subsystem
+
+```java
+package first.robot.subsystems.elevator;
+
+import static org.wpilib.units.Units.Meters;
+import static org.wpilib.units.Units.Rotations;
+
+import com.ctre.phoenix6.controls.MotionMagicVoltage;
+import com.ctre.phoenix6.signals.MotorAlignmentValue;
+import first.robot.Constants;
+import first.robot.subsystems.elevator.ElevatorConstants.Setpoint;
+import java.util.function.DoubleSupplier;
+import org.littletonrobotics.junction.AutoLogOutput;
+import org.littletonrobotics.junction.Logger;
+import org.saxonrobotics.saxonutil.lib.io.motors.MotorIO;
+import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOTalonFX;
+import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystem;
+import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
+import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIOSim;
+import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
+import org.wpilib.command3.Command;
+import org.wpilib.math.filter.Debouncer;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.util.Alert;
+
+public class Elevator extends Subsystem {
+  private final LinearSystem elevator;
+
+  private final Alert leftDisconnectedAlert =
+      new Alert(
+          "Elevator/LeftDisconnected", "Disconnected elevator motor on the left side.", Alert.Level.HIGH);
+  private final Alert rightDisconnectedAlert =
+      new Alert(
+          "Elevator/RightDisconnected", "Disconnected elevator motor on the right side.", Alert.Level.HIGH);
+
+  private Setpoint setpoint = Setpoint.STOWED;
+  private boolean isHomed;
+
+  public Elevator() {
+    LinearSystemIO io =
+        switch (Constants.currentMode) {
+          case REAL ->
+              new MotorIOTalonFX.Builder(
+                      Constants.CANConstants.SUPERSTRUCTURE,
+                      Constants.CANConstants.ELEVATOR_LEFT,
+                      ElevatorConstants.MOTOR_CONFIG)
+                  .addControlRequest(new MotionMagicVoltage(0))
+                  .addFollower(Constants.CANConstants.ELEVATOR_RIGHT, MotorAlignmentValue.Opposed)
+                  .build();
+          case SIM ->
+              new LinearSystemIOSim(
+                      DCMotor.getKrakenX60(2),
+                      new MotorIO.LinearMechanismConstraints(
+                          ElevatorConstants.GEAR_RATIO,
+                          ElevatorConstants.CARRIAGE_MASS,
+                          // The simulation has one stage, so include the number of stages here
+                          ElevatorConstants.DRUM_RADIUS * ElevatorConstants.NUM_STAGES,
+                          ElevatorConstants.MIN_HEIGHT_METERS,
+                          ElevatorConstants.MAX_HEIGHT_METERS),
+                      ElevatorConstants.MOTOR_CONFIG.Slot0.kP / ElevatorConstants.GEAR_RATIO,
+                      ElevatorConstants.MOTOR_CONFIG.Slot0.kD / ElevatorConstants.GEAR_RATIO,
+                      1)
+                  .withProfiledPID(
+                      ElevatorConstants.MAX_VELOCITY * ElevatorConstants.GEAR_RATIO,
+                      ElevatorConstants.MAX_ACCELERATION * ElevatorConstants.GEAR_RATIO);
+          case REPLAY -> new LinearSystemIO() {};
+        };
+
+    // The simulation reports motor rotations, so include the gear ratio
+    double drumRadius =
+        Constants.currentMode == Constants.Mode.SIM
+            ? ElevatorConstants.DRUM_RADIUS / ElevatorConstants.GEAR_RATIO
+            : ElevatorConstants.DRUM_RADIUS;
+
+    elevator =
+        new LinearSystem.Builder("Elevator", io)
+            .configureMotionConversion(ElevatorConstants.NUM_STAGES, drumRadius)
+            .enableVisualization()
+            .build();
+  }
+
+  @Override
+  public void periodic() {
+    elevator.periodic();
+    leftDisconnectedAlert.set(!elevator.isConnected());
+    rightDisconnectedAlert.set(!elevator.getFollowerConnected()[0]);
+  }
+
+  private void runSetpoint(Setpoint setpoint) {
+    this.setpoint = setpoint;
+    elevator.runPosition(setpoint.height);
+    Logger.recordOutput("Elevator/State", setpoint.toString());
+  }
+
+  public Command stow() {
+    return startEnd(() -> runSetpoint(Setpoint.STOWED), () -> {})
+        .until(this::hasReachedSetpoint)
+        .named("Elevator Stow");
+  }
+
+  public Command l1() {
+    return startEnd(() -> runSetpoint(Setpoint.L1), () -> {})
+        .until(this::hasReachedSetpoint)
+        .named("L1 Elevator");
+  }
+
+  public Command l2() {
+    return startEnd(() -> runSetpoint(Setpoint.L2), () -> {})
+        .until(this::hasReachedSetpoint)
+        .named("L2 Elevator");
+  }
+
+  /** Controls the velocity of the elevator using a joystick, then holds its position. */
+  public Command manualControl(DoubleSupplier joystick) {
+    return runEnd(
+            () -> {
+              double magnitude = Math.clamp(joystick.getAsDouble(), -1.0, 1.0);
+              elevator.runVelocity(magnitude * ElevatorConstants.MAX_MANUAL_VELOCITY);
+            },
+            () -> elevator.runVelocity(0))
+        .named("Manual Elevator");
+  }
+
+  /** Lowers the elevator until it stops moving, then resets its position. */
+  public Command homingSequence() {
+    Debouncer homingDebouncer = new Debouncer(0.5, Debouncer.DebounceType.RISING);
+
+    return startRun(
+            () -> {
+              isHomed = false;
+              homingDebouncer.calculate(false);
+              elevator.runVoltage(-ElevatorConstants.HOMING_VOLTAGE);
+            },
+            () -> {
+              // Only reset the position once the elevator has stopped moving
+              if (homingDebouncer.calculate(
+                  Math.abs(elevator.getVelocityRadPerSec())
+                      <= ElevatorConstants.HOMING_VELOCITY_THRESHOLD)) {
+                elevator.stop();
+                elevator.resetPosition(Rotations.of(0));
+                setpoint = Setpoint.STOWED;
+                isHomed = true;
+              }
+            })
+        .until(() -> isHomed)
+        .whenExited(elevator::stop)
+        .named("Elevator Homing");
+  }
+
+  @AutoLogOutput(key = "Elevator/HeightMeters")
+  public double getPositionMeters() {
+    return elevator.getHeight().in(Meters);
+  }
+
+  @AutoLogOutput(key = "Elevator/AtSetpoint")
+  public boolean hasReachedSetpoint() {
+    return Math.abs(setpoint.height.in(Meters) - getPositionMeters())
+        < ElevatorConstants.SETPOINT_TOLERANCE;
+  }
+}
+```
+
+:::note
+The `manualControl` command has no effect in simulation, because the elevator simulation does not support velocity control.
+:::

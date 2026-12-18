@@ -17,9 +17,19 @@ If logged inputs never change, or if a simulated mechanism never moves, the `per
 [Over-temperature protection](mechanisms/common.md#over-temperature-protection) also depends on `periodic()`. Motors are not protected if it is not called.
 :::
 
+## The Robot Code Crashes With "Alert Already Allocated"
+
+Every alert requires a unique ID. This error occurs when:
+
+- Two mechanisms are created with the same name. Each mechanism creates its own alerts using its name.
+- Two alerts in your code use the same ID and level.
+- An alert uses the name of a mechanism as its ID.
+
+Use a descriptive ID for each alert, such as `Gripper/TopDisconnected`. See [Reading Data](mechanisms/common.md#reading-data) for an example.
+
 ## Data Is Missing During Replay
 
-Subsystems should be created _after_ calling `Logger.start()`. Create them at the end of the `Robot` constructor rather than in field initializers. See [Uninitialized Inputs](https://docs.advantagekit.org/getting-started/common-issues/uninitialized-inputs) in the AdvantageKit documentation for more information.
+Subsystems should be created _after_ calling `Logger.start()`. Create the `RobotContainer` at the end of the `Robot` constructor rather than in a field initializer, as shown in [Your First Subsystem](getting-started.mdx#step-5-updating-the-robot-class). See [Uninitialized Inputs](https://docs.advantagekit.org/getting-started/common-issues/uninitialized-inputs) in the AdvantageKit documentation for more information.
 
 ## The Motor Stops Responding
 
@@ -37,8 +47,8 @@ The roller simulation does not include feedforward, so it settles below the requ
 
 ## A Pivot Does Not Coast When Disabled
 
-By default, a `Pivot` selects brake or coast mode when `stop()` is called. Call `stop()` in the `disable()` method of the subsystem to release the pivot when the robot is disabled. See [Neutral Mode](mechanisms/common.md#neutral-mode).
+By default, a `Pivot` selects brake or coast mode when `stop()` is called. Call `stop()` in the `disable()` method of the subsystem to release the pivot when the robot is disabled, and in the `enable()` method to return to brake mode. See [Neutral Mode](mechanisms/common.md#neutral-mode).
 
 ## A SPARK MAX Follows the Wrong Motor
 
-The `MotorIOSparkMax` constructor modifies the configuration object when followers are used. Create a separate `SparkMaxConfig` for each mechanism rather than sharing one.
+The `MotorIOSparkMax` constructor modifies the configuration object when followers are used. Create a separate configuration for each mechanism rather than sharing one.

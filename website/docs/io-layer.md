@@ -28,23 +28,38 @@ The following implementations are included:
 
 ## Selecting an Implementation
 
-Select the IO implementation based on the current mode of the robot, then pass it to the mechanism:
+We recommend selecting the IO implementation in the constructor of each subsystem, based on the current mode of the robot:
 
 ```java
-RollerIO io =
-    switch (Constants.currentMode) {
-      // Real robot, instantiate hardware IO implementation
-      case REAL -> new MotorIOTalonFX.Builder(canBus, 1, talonConfig).build();
+public Gripper() {
+  RollerIO io =
+      switch (Constants.currentMode) {
+        // Real robot, instantiate hardware IO implementation
+        case REAL ->
+            new MotorIOTalonFX.Builder(
+                    Constants.CANConstants.SUPERSTRUCTURE,
+                    Constants.CANConstants.GRIPPER_TOP,
+                    GripperConstants.MOTOR_CONFIG)
+                .addFollower(Constants.CANConstants.GRIPPER_BOTTOM, MotorAlignmentValue.Aligned)
+                .build();
 
-      // Sim robot, instantiate physics sim IO implementation
-      case SIM -> new RollerIOSim(DCMotor.getKrakenX60(1), constraints, 0.3, 0.0, 0);
+        // Sim robot, instantiate physics sim IO implementation
+        case SIM ->
+            new RollerIOSim(
+                DCMotor.getKrakenX44(2),
+                new MotorIO.RotationalMechanismConstraints(1, GripperConstants.MOI, 0, 0, 0, 0),
+                0.5,
+                0,
+                1);
 
-      // Replayed robot, disable IO implementation
-      case REPLAY -> new RollerIO() {};
-    };
-
-Roller roller = new Roller("Intake", io);
+        // Replayed robot, disable IO implementation
+        case REPLAY -> new RollerIO() {};
+      };
+  roller = new Roller("Gripper", io, () -> true);
+}
 ```
+
+This keeps all of the hardware for a mechanism in one place. The rest of the subsystem only uses the `roller` object, so it does not need to know which implementation is active.
 
 ## Log Replay
 

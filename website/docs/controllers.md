@@ -12,10 +12,10 @@ Controller rumble is often used to notify the driver of an event, such as pickin
 
 ### Configuring Controllers
 
-Before using `RumbleUtil`, set the driver and operator controllers in the `Robot` constructor:
+Before using `RumbleUtil`, set the driver and operator controllers at the start of the `configureBindings()` method:
 
 ```java
-RumbleUtil.setControllers(driver, operator);
+RumbleUtil.setControllers(driverController, operatorController);
 ```
 
 ### Creating a Request
@@ -23,8 +23,8 @@ RumbleUtil.setControllers(driver, operator);
 Each request includes an intensity between 0 and 1, along with a priority:
 
 ```java
-// Rumble at 50% with a priority of 1
-RumbleUtil.RumbleRequest hasGamePiece = new RumbleUtil.RumbleRequest(0.5, 1);
+// Rumble at 80% with a priority of 0
+RumbleUtil.RumbleRequest elevatorRumble = new RumbleUtil.RumbleRequest(0.8, 0);
 ```
 
 The following constructors are available:
@@ -40,14 +40,21 @@ The following constructors are available:
 A request is active until it is stopped. We recommend using a `startEnd` command, which stops the request automatically:
 
 ```java
-Command rumble =
+Command rumbleCommand =
     Commands.startEnd(
-            () -> RumbleUtil.requestDriverRumble(hasGamePiece),
-            () -> RumbleUtil.stopDriverRumble(hasGamePiece))
-        .named("Rumble");
+            () -> RumbleUtil.requestOperatorRumble(elevatorRumble),
+            () -> RumbleUtil.stopOperatorRumble(elevatorRumble))
+        .named("Elevator Rumble");
 ```
 
-For the operator controller, use `requestOperatorRumble` and `stopOperatorRumble`.
+The command can then be bound to the same buttons as other commands. In the example below, the controller rumbles while an elevator button is held:
+
+```java
+operatorController.dpadLeft().onTrue(elevator.l1()).whileTrue(rumbleCommand);
+operatorController.dpadRight().onTrue(elevator.l2()).whileTrue(rumbleCommand);
+```
+
+For the driver controller, use `requestDriverRumble` and `stopDriverRumble`.
 
 :::warning
 Requests with the same values are treated as the same request. If two requests have identical values, stopping one will also stop the other. Use a different priority for each request.
@@ -60,11 +67,17 @@ Active requests are logged to `XboxController/DriverRumble` and `XboxController/
 The `GuitarHeroController` class allows a Guitar Hero controller to be used with command-based code. Each input is available as a `Trigger`:
 
 ```java
-GuitarHeroController guitar = new GuitarHeroController(1);
+GuitarHeroController guitarHeroController = new GuitarHeroController(2);
 
-guitar.green().onTrue(command);
-guitar.whammyBar().whileTrue(command);
-guitar.tilt(0.8).onTrue(command); // Custom threshold
+guitarHeroController.green().whileTrue(Superstructure.intakeFromGround(elevator, arm, gripper));
+guitarHeroController.yellow().onTrue(elevator.l1());
+guitarHeroController.blue().onTrue(elevator.l2());
+
+// Hold the strum bar up and press a fret to run a different command
+guitarHeroController
+    .red()
+    .and(guitarHeroController.getHID().povUp())
+    .onTrue(elevator.homingSequence());
 ```
 
 | Input | Methods | Notes |

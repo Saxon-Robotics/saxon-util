@@ -19,22 +19,25 @@ Most FRC robots are made of the same few mechanisms: rollers, pivots, and elevat
 
 ## Example
 
-The code below creates a roller powered by a TalonFX and runs it at 40 rotations per second. Its inputs, setpoint, and control mode are logged automatically.
+The code below creates a gripper powered by a TalonFX and runs it at 50 rotations per second. Its inputs, setpoint, and control mode are logged automatically.
 
 ```java
 // Create the hardware implementation
-RollerIO io = new MotorIOTalonFX.Builder(canBus, 1, talonConfig).build();
+RollerIO io =
+    new MotorIOTalonFX.Builder(
+            CANConstants.SUPERSTRUCTURE, CANConstants.GRIPPER_TOP, GripperConstants.MOTOR_CONFIG)
+        .build();
 
 // Create the mechanism
-Roller roller = new Roller("Intake", io);
+Roller roller = new Roller("Gripper", io);
 
-// Run the roller at 40 rotations per second
-roller.runVelocity(40.0);
+// Run the gripper at 50 rotations per second
+roller.runVelocity(GripperConstants.RPS);
 ```
 
 ## Next Steps
 
-1. Follow the [installation guide](installation.md) to add saxon-util to your robot project.
+1. Follow the [installation guide](installation.mdx) to add saxon-util to your robot project.
 2. Create [your first subsystem](getting-started.mdx).
 3. Read about [the IO layer](io-layer.md) to learn how the library is structured.
 

@@ -27,14 +27,14 @@ The motor model should include **every** motor in the mechanism. For example, a 
 ```java
 RollerIO io =
     new RollerIOSim(
-        DCMotor.getKrakenX60(1),
+        DCMotor.getKrakenX44(2),
         new MotorIO.RotationalMechanismConstraints(
-            2.0, // Gear ratio
-            0.01, // Moment of inertia (kg * m^2)
+            1, // Gear ratio
+            GripperConstants.MOI, // Moment of inertia (kg * m^2)
             0, 0, 0, 0), // Not used by rollers
-        0.3, // kP (volts per rotation/sec)
-        0.0, // kD
-        0); // Number of followers
+        0.5, // kP (volts per rotation/sec)
+        0, // kD
+        1); // Number of followers
 ```
 
 The simulated roller does not include feedforward, so its velocity will settle below the setpoint. Increase `kP` to reduce the error.
@@ -46,16 +46,18 @@ PivotIO io =
     new PivotIOSim(
         DCMotor.getKrakenX60(1),
         new MotorIO.RotationalMechanismConstraints(
-            75.0, // Gear ratio
-            SingleJointedArmSim.estimateMOI(0.5, 2.0), // Moment of inertia (kg * m^2)
-            0.5, // Arm length (meters)
-            Math.toRadians(0.0), // Minimum angle
-            Math.toRadians(130.0), // Maximum angle
-            Math.toRadians(0.0)), // Starting angle
-        60.0, // kP (volts per rotation)
-        0.0, // kD
+            ArmConstants.GEAR_RATIO,
+            SingleJointedArmSim.estimateMOI(ArmConstants.RADIUS, ArmConstants.MASS),
+            ArmConstants.RADIUS, // Arm length (meters)
+            ArmConstants.MIN_ANGLE_RAD,
+            ArmConstants.MAX_ANGLE_RAD,
+            ArmConstants.MAX_ANGLE_RAD), // Starting angle
+        ArmConstants.PIVOT_CONFIG.Slot0.kP, // kP (volts per rotation)
+        ArmConstants.PIVOT_CONFIG.Slot0.kD, // kD
         0); // Number of followers
 ```
+
+When using a TalonFX with voltage control, the gains from the motor configuration can be used as a starting point because they have the same units.
 
 The simulation includes gravity, where an angle of zero is horizontal. The moment of inertia can be found using CAD software, or estimated from the length and mass of the arm as shown above.
 
@@ -64,33 +66,32 @@ The simulation includes gravity, where an angle of zero is horizontal. The momen
 ```java
 LinearSystemIO io =
     new LinearSystemIOSim(
-        DCMotor.getKrakenX60(2),
-        new MotorIO.LinearMechanismConstraints(
-            1.0, // Gear ratio
-            5.0, // Carriage mass (kg)
-            0.02, // Drum radius (meters)
-            0.0, // Minimum height (meters)
-            1.5), // Maximum height (meters)
-        5.0, // kP (volts per motor rotation)
-        0.0, // kD
-        1); // Number of followers
-```
-
-The simulation includes gravity. A motion profile and feedforward can be added to more closely match the behavior of the real mechanism:
-
-```java
-LinearSystemIO io =
-    new LinearSystemIOSim(DCMotor.getKrakenX60(2), elevatorConstraints, 5.0, 0.0, 1)
+            DCMotor.getKrakenX60(2),
+            new MotorIO.LinearMechanismConstraints(
+                ElevatorConstants.GEAR_RATIO,
+                ElevatorConstants.CARRIAGE_MASS, // Kilograms
+                ElevatorConstants.DRUM_RADIUS * ElevatorConstants.NUM_STAGES, // Meters
+                ElevatorConstants.MIN_HEIGHT_METERS,
+                ElevatorConstants.MAX_HEIGHT_METERS),
+            // kP (volts per motor rotation)
+            ElevatorConstants.MOTOR_CONFIG.Slot0.kP / ElevatorConstants.GEAR_RATIO,
+            // kD
+            ElevatorConstants.MOTOR_CONFIG.Slot0.kD / ElevatorConstants.GEAR_RATIO,
+            1) // Number of followers
         // Max velocity (motor rotations/sec) and acceleration (motor rotations/sec^2)
-        .withProfiledPID(20.0, 40.0)
-        // kS, kG, and kV
-        .withFeedforward(new ElevatorFeedforward(0.0, 0.2, 4.0));
+        .withProfiledPID(
+            ElevatorConstants.MAX_VELOCITY * ElevatorConstants.GEAR_RATIO,
+            ElevatorConstants.MAX_ACCELERATION * ElevatorConstants.GEAR_RATIO);
 ```
+
+The simulation includes gravity. The motion profile is optional. Feedforward can also be added by calling `withFeedforward` with an `ElevatorFeedforward`, which uses meters per second at the carriage.
 
 ### Elevator Limitations
 
 The elevator simulation has several limitations in the current version:
 
-- **Gear ratio:** The simulation reports the angle of the _motor_ rather than the drum. If the gear ratio is not 1:1, heights will be incorrect. To correct this, pass the drum radius divided by the gear ratio to `configureMotionConversion` when running in simulation. The values in `LinearMechanismConstraints` should not be changed.
-- **Multiple stages:** The elevator is always simulated with a single stage. Heights will be incorrect if more than one stage is passed to `configureMotionConversion`.
+- **Gear ratio:** The simulation reports the angle of the _motor_ rather than the drum. To correct the height, divide the drum radius by the gear ratio in `configureMotionConversion` when running in simulation.
+- **Multiple stages:** The elevator is always simulated with a single stage. To correct the height, multiply the drum radius by the number of stages in `LinearMechanismConstraints`, as shown above.
 - **Velocity control:** The `runVelocity` method has no effect.
+
+Both corrections are used in the [example elevator subsystem](../mechanisms/linear-system.mdx#example-subsystem).
