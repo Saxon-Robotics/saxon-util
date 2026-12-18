@@ -5,4 +5,4 @@
 - Xbox controller rumble manager with priority system
 - PhoenixUtil.java and SparkUtil.java (used in I/O layer)
 ## Usage
-Refer to the wiki (doesn't exist yet) or the examples in the project.
+Refer to the [wiki](https://saxon-robotics.github.io/saxon-util/) or the examples in the project.
