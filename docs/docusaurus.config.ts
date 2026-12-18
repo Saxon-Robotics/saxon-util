@@ -80,7 +80,7 @@ const config: Config = {
       ],
     },
     footer: {
-      copyright: `Copyright © ${new Date().getFullYear()} Saxon Robotics`,
+      copyright: `Copyright Â© ${new Date().getFullYear()} Saxon Robotics`,
       links: [
         {label: 'WPILib Docs', href: 'https://docs.wpilib.org'},
         {label: 'AdvantageKit Docs', href: 'https://docs.advantagekit.org'},
