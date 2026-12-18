@@ -10,14 +10,15 @@ import org.wpilib.util.Alert;
 
 public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> {
   protected final String name;
-  protected final String modeLogKey;
   protected final T io;
   protected final U inputs;
   protected final EncoderIO encoderIO;
   protected final EncoderIOInputsAutoLogged encoderInputs = new EncoderIOInputsAutoLogged();
   @Getter protected MotorIO.MotorIOMode mode;
-
   private final BooleanSupplier brakeDurNeutral;
+
+  protected final String modeLogKey;
+  private final String encoderLogKey;
 
   private final Alert tempWarning;
   private final Alert tempFault;
@@ -25,23 +26,30 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
 
   protected Motor(String name, T io, U inputs, EncoderIO encoderIO, BooleanSupplier brakeMode) {
     this.name = name;
-    this.modeLogKey = name + "/MotorMode";
     this.io = io;
     this.inputs = inputs;
     this.encoderIO = encoderIO;
     this.brakeDurNeutral = brakeMode;
+
+    this.modeLogKey = name + "/MotorMode";
+    this.encoderLogKey = name + "/Encoder";
 
     // Initialize input arrays
     inputs.followerConnected = new boolean[io.getNumFollowers()];
     inputs.followerTempCelsius = new double[io.getNumFollowers()];
 
     // Initialize alerts
-    tempWarning = new Alert(name, "Motor temperature above 60°C", Alert.Level.MEDIUM);
-    tempFault = new Alert(name, "Motor disabled due to temperature above 75°C", Alert.Level.HIGH);
+    tempWarning =
+        new Alert(name, "tempWarning", name + " motor temperature above 60°C", Alert.Level.MEDIUM);
+    tempFault =
+        new Alert(
+            name,
+            "tempFault",
+            name + " motor disabled due to temperature above 75°C",
+            Alert.Level.HIGH);
 
     // Use correct brake/coast state
     stop();
-    Logger.recordOutput(modeLogKey, mode);
   }
 
   /**
@@ -49,8 +57,10 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
    * subsystem {@code periodic()} method.
    */
   public void periodic() {
-    encoderIO.updateInputs(encoderInputs);
-    Logger.processInputs(name + "/Encoder", encoderInputs);
+    if (encoderIO != null) {
+      encoderIO.updateInputs(encoderInputs);
+      Logger.processInputs(encoderLogKey, encoderInputs);
+    }
 
     double highestTemp = inputs.tempCelsius;
     for (double temp : inputs.followerTempCelsius) {
@@ -88,15 +98,18 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
   }
 
   public Angle getAbsolutePosition(boolean refresh) {
+    if (encoderIO == null) {
+      throw new IllegalStateException("This mechanism has no absolute encoder!");
+    }
     if (refresh) {
       encoderIO.updateInputs(encoderInputs);
-      Logger.processInputs(name + "/Encoder", encoderInputs);
+      Logger.processInputs(encoderLogKey, encoderInputs);
     }
     return encoderInputs.absolutePosition;
   }
 
   public Angle getAbsolutePosition() {
-    return encoderInputs.absolutePosition;
+    return getAbsolutePosition(false);
   }
 
   public boolean isEncoderConnected() {

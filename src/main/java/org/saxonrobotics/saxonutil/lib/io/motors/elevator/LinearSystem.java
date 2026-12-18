@@ -15,6 +15,10 @@ import org.wpilib.units.measure.AngularVelocity;
 import org.wpilib.units.measure.Distance;
 
 public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAutoLogged> {
+  private final String positionSetpointLogKey;
+  private final String velocitySetpointLogKey;
+  private final String robotComponentLogKey;
+
   private final Function<Distance, Angle> distanceToAngle;
   private final Function<Angle, Distance> angleToDistance;
   private final Pose3d[] visualizedComponents;
@@ -29,6 +33,9 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
       int numStages) {
     super(name, io, new LinearSystemIOInputsAutoLogged(), encoderIO, brakeMode);
     io.configure(true, true);
+    this.positionSetpointLogKey = name + "/SetpointRad";
+    this.velocitySetpointLogKey = name + "/SetpointRPS";
+    this.robotComponentLogKey = name + "/RobotComponents";
     this.distanceToAngle = distanceToAngle;
     this.angleToDistance = angleToDistance;
     if (numStages <= 0) {
@@ -52,7 +59,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
       }
       visualizedComponents[visualizedComponents.length - 1] =
           new Pose3d(0, 0, carriagePosition, Rotation3d.ZERO);
-      Logger.recordOutput(name + "/RobotComponents", visualizedComponents);
+      Logger.recordOutput(robotComponentLogKey, visualizedComponents);
     }
   }
 
@@ -61,8 +68,8 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
 
     io.setPosition(angle);
     mode = MotorIO.MotorIOMode.POSITION_CONTROL;
-    Logger.recordOutput(name + "/SetpointRad", angle.in(Radians));
-    Logger.recordOutput(name + "/MotorMode", mode);
+    Logger.recordOutput(positionSetpointLogKey, angle.in(Radians));
+    Logger.recordOutput(modeLogKey, mode);
   }
 
   public void runPosition(Distance position) {
@@ -78,8 +85,8 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
 
     io.setVelocity(rps);
     mode = MotorIO.MotorIOMode.VELOCITY_CONTROL;
-    Logger.recordOutput(name + "/SetpointRPS", rps);
-    Logger.recordOutput(name + "/MotorMode", mode);
+    Logger.recordOutput(velocitySetpointLogKey, rps);
+    Logger.recordOutput(modeLogKey, mode);
   }
 
   public void resetPosition(Angle newPosition) {
@@ -113,7 +120,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
   public static class Builder {
     private final String name;
     private final LinearSystemIO io;
-    private EncoderIO encoderIO = ignored -> {};
+    private EncoderIO encoderIO = null;
     private BooleanSupplier brakeMode = () -> true;
     private Function<Distance, Angle> distanceToAngle;
     private Function<Angle, Distance> angleToDistance;

@@ -18,6 +18,9 @@ import org.wpilib.units.measure.Angle;
 import org.wpilib.units.measure.AngularVelocity;
 
 public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
+  private final String setpointLogKey;
+  private final String robotComponentLogKey;
+
   private Supplier<Translation3d> translationOffset;
   private Supplier<Rotation3d> rotationOffset;
   private int pitchSign;
@@ -25,6 +28,8 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
   public Pivot(String name, PivotIO io, EncoderIO encoderIO, BooleanSupplier brakeMode) {
     super(name, io, new PivotIOInputsAutoLogged(), encoderIO, brakeMode);
     io.configure(true, false);
+    this.setpointLogKey = name + "/SetpointDeg";
+    this.robotComponentLogKey = name + "/RobotComponent";
   }
 
   public Pivot(String name, PivotIO io, EncoderIO encoderIO) {
@@ -32,7 +37,7 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
   }
 
   public Pivot(String name, PivotIO io) {
-    this(name, io, ignored -> {});
+    this(name, io, null);
   }
 
   /**
@@ -86,7 +91,7 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
 
     if (translationOffset != null) {
       Logger.recordOutput(
-          name + "/RobotComponents",
+          robotComponentLogKey,
           new Pose3d(
               translationOffset.get(),
               rotationOffset
@@ -100,8 +105,8 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
 
     io.setPosition(slot, angle);
     mode = MotorIO.MotorIOMode.POSITION_CONTROL;
-    Logger.recordOutput(name + "/SetpointDeg", angle.in(Degrees));
-    Logger.recordOutput(name + "/MotorMode", mode);
+    Logger.recordOutput(setpointLogKey, angle.in(Degrees));
+    Logger.recordOutput(modeLogKey, mode);
   }
 
   public void runPosition(Angle angle) {

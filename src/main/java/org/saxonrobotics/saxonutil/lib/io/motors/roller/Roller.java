@@ -9,9 +9,12 @@ import org.saxonrobotics.saxonutil.lib.io.motors.MotorIO;
 import org.wpilib.units.measure.AngularVelocity;
 
 public class Roller extends Motor<RollerIO, RollerIOInputsAutoLogged> {
+  private final String setpointLogKey;
+
   public Roller(String name, RollerIO io, BooleanSupplier brakeMode) {
-    super(name, io, new RollerIOInputsAutoLogged(), ignored -> {}, brakeMode);
+    super(name, io, new RollerIOInputsAutoLogged(), null, brakeMode);
     io.configure(false, true);
+    this.setpointLogKey = name + "/SetpointRPS";
   }
 
   public Roller(String name, RollerIO io) {
@@ -31,8 +34,8 @@ public class Roller extends Motor<RollerIO, RollerIOInputsAutoLogged> {
 
     io.setVelocity(rps);
     mode = MotorIO.MotorIOMode.VELOCITY_CONTROL;
-    Logger.recordOutput(name + "/SetpointRPS", rps);
-    Logger.recordOutput(name + "/MotorMode", mode);
+    Logger.recordOutput(setpointLogKey, rps);
+    Logger.recordOutput(modeLogKey, mode);
   }
 
   public AngularVelocity getVelocity() {
