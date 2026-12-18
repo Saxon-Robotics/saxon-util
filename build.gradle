@@ -126,13 +126,13 @@ tasks.withType(JavaCompile) {
     options.compilerArgs.add '-XDstringConcat=inline'
 }
 
-// Copies the Javadoc into the docs site (website/) so it is served under /api
+// Copies the Javadoc into the docs site (docs/) so it is served under /api
 javadoc {
     options.addBooleanOption('Xdoclint:all,-missing', true)
 }
 tasks.register('docsApi', Sync) {
     from javadoc
-    into 'website/static/api'
+    into 'docs/static/api'
 }
 
 // Spotless formatting
@@ -141,7 +141,7 @@ spotless {
     java {
         target fileTree(".") {
             include "**/*.java"
-            exclude "**/build/**", "**/build-*/**", "website/**"
+            exclude "**/build/**", "**/build-*/**", "docs/**"
         }
         toggleOffOn()
         googleJavaFormat()
@@ -152,7 +152,7 @@ spotless {
     groovyGradle {
         target fileTree(".") {
             include "**/*.gradle"
-            exclude "**/build/**", "**/build-*/**", "website/**"
+            exclude "**/build/**", "**/build-*/**", "docs/**"
         }
         greclipse()
         leadingTabsToSpaces(4)
@@ -162,14 +162,14 @@ spotless {
     json {
         target fileTree(".") {
             include "**/*.json"
-            exclude "**/build/**", "**/build-*/**", "website/**", ".wpilib/**"
+            exclude "**/build/**", "**/build-*/**", "docs/**", ".wpilib/**"
         }
         gson().indentWithSpaces(2)
     }
     format "misc", {
         target fileTree(".") {
             include "**/*.md", "**/.gitignore"
-            exclude "**/build/**", "**/build-*/**", "website/**"
+            exclude "**/build/**", "**/build-*/**", "docs/**"
         }
         trimTrailingWhitespace()
         leadingTabsToSpaces(2)
