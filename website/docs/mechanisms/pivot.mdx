@@ -147,7 +147,7 @@ pivot =
     new Pivot("Arm", pivotIO, encoderIO)
         .enableVisualization(
             true,
-            () -> new Translation3d(0.3, 0, 0.1 + elevatorHeightMeters.getAsDouble()),
+            () -> new Translation3d(0, 0, elevatorHeightMeters.getAsDouble()),
             () -> pivotOffset);
 ```
 
@@ -180,10 +180,15 @@ public final class ArmConstants {
   public static final double MIN_ANGLE_RAD = 0.0;
   public static final double MAX_ANGLE_RAD = Math.toRadians(100);
 
+  // Only used in simulation
+  public static final double SIM_KP = 50.0; // Volts per rotation
+
   public enum Setpoint {
+    NONE(Degrees.of(0)),
     STOWED(Degrees.of(100)),
     GROUND(Degrees.of(0)),
-    PANTRY(Degrees.of(70));
+    PANTRY(Degrees.of(70)),
+    TONGUE(Degrees.of(60));
 
     public final Angle angle;
 
@@ -209,11 +214,12 @@ public final class ArmConstants {
                   .withFeedbackSensorSource(FeedbackSensorSourceValue.FusedCANcoder)
                   .withFeedbackRemoteSensorID(Constants.CANConstants.ARM_ENCODER)
                   .withRotorToSensorRatio(GEAR_RATIO))
+          // Placeholder gains, tune these for your mechanism
           .withSlot0(
               new Slot0Configs()
-                  .withKP(30)
-                  .withKS(0.06)
-                  .withKG(0.24)
+                  .withKP(0.0)
+                  .withKS(0.0)
+                  .withKG(0.0)
                   .withGravityType(GravityTypeValue.Arm_Cosine));
 
   public static final CANcoderConfiguration ENCODER_CONFIG =
@@ -221,14 +227,18 @@ public final class ArmConstants {
           .withMagnetSensor(
               new MagnetSensorConfigs()
                   .withSensorDirection(SensorDirectionValue.CounterClockwise_Positive)
-                  .withMagnetOffset(0.26220703125)
-                  .withAbsoluteSensorDiscontinuityPoint(0.7));
+                  .withMagnetOffset(0.0) // Placeholder, measure this on your robot
+                  .withAbsoluteSensorDiscontinuityPoint(0.5));
 }
 ```
 
+:::warning
+The gains and magnet offset above are placeholders. Set them for your robot before enabling the arm. With an incorrect magnet offset, the arm will move to the **wrong angle**.
+:::
+
 ### Subsystem
 
-Each command moves the arm to a setpoint, then returns it to the stowed position when the command ends:
+Each command moves the arm to a setpoint, then returns it to the stowed position when the command ends. The arm coasts when the robot is disabled, or when the `release` command is running:
 
 ```java
 package first.robot.subsystems.arm;
@@ -263,7 +273,8 @@ public class Arm extends Subsystem {
   private final Alert encoderDisconnectedAlert =
       new Alert("Arm/EncoderDisconnected", "Pivot encoder disconnected.", Alert.Level.HIGH);
 
-  private Setpoint setpoint = Setpoint.STOWED;
+  private Setpoint setpoint = Setpoint.NONE;
+  private boolean coastOverride;
 
   public Arm(DoubleSupplier elevatorHeightMeters) {
     PivotIO pivotIO =
@@ -284,8 +295,8 @@ public class Arm extends Subsystem {
                       ArmConstants.MIN_ANGLE_RAD,
                       ArmConstants.MAX_ANGLE_RAD,
                       ArmConstants.MAX_ANGLE_RAD),
-                  ArmConstants.PIVOT_CONFIG.Slot0.kP,
-                  ArmConstants.PIVOT_CONFIG.Slot0.kD,
+                  ArmConstants.SIM_KP,
+                  0,
                   0);
           case REPLAY -> new PivotIO() {};
         };
@@ -302,20 +313,22 @@ public class Arm extends Subsystem {
     Rotation3d pivotOffset = new Rotation3d(0, ArmConstants.MAX_ANGLE_RAD, 0);
 
     pivot =
-        new Pivot("Arm", pivotIO, encoderIO)
+        new Pivot("Arm", pivotIO, encoderIO, () -> !coastOverride)
             .enableVisualization(
                 true,
-                () -> new Translation3d(0.3, 0, 0.1 + elevatorHeightMeters.getAsDouble()),
+                () -> new Translation3d(0, 0, elevatorHeightMeters.getAsDouble()),
                 () -> pivotOffset);
   }
 
   @Override
   public void enable() {
+    coastOverride = false;
     pivot.stop(); // Brake
   }
 
   @Override
   public void disable() {
+    coastOverride = true;
     pivot.stop(); // Coast
   }
 
@@ -343,11 +356,31 @@ public class Arm extends Subsystem {
   }
 
   public Command outtake() {
-    return startEnd(() -> runSetpoint(Setpoint.PANTRY), this::stow).named("Arm Outtake");
+    return startEnd(() -> runSetpoint(Setpoint.PANTRY), this::stow).named("Arm Eject");
+  }
+
+  public Command tongue() {
+    return startEnd(() -> runSetpoint(Setpoint.TONGUE), this::stow).named("Tongue Deploy");
+  }
+
+  /** Allows the arm to be moved by hand until interrupted. */
+  public Command release() {
+    return startEnd(
+            () -> {
+              coastOverride = true;
+              pivot.stop(); // Coast
+            },
+            () -> {
+              coastOverride = false;
+              pivot.stop(); // Brake
+            })
+        .withPriority(10)
+        .named("Arm Release");
   }
 
   @AutoLogOutput(key = "Arm/AtSetpoint")
   public boolean hasReachedSetpoint() {
+    if (setpoint == Setpoint.NONE) return false;
     return Math.abs(setpoint.angle.in(Degrees) - pivot.getPositionDeg())
         < ArmConstants.SETPOINT_TOLERANCE;
   }

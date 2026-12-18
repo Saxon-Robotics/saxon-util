@@ -12,7 +12,7 @@ Controller rumble is often used to notify the driver of an event, such as pickin
 
 ### Configuring Controllers
 
-Before using `RumbleUtil`, set the driver and operator controllers at the start of the `configureBindings()` method:
+Before using `RumbleUtil`, set the driver and operator controllers at the end of the `Robot` constructor:
 
 ```java
 RumbleUtil.setControllers(driverController, operatorController);
@@ -47,11 +47,11 @@ Command rumbleCommand =
         .named("Elevator Rumble");
 ```
 
-The command can then be bound to the same buttons as other commands. In the example below, the controller rumbles while an elevator button is held:
+The command can then be bound to the same buttons as other commands in an opmode. In the example below, the controller rumbles while an elevator button is held:
 
 ```java
-operatorController.dpadLeft().onTrue(elevator.l1()).whileTrue(rumbleCommand);
-operatorController.dpadRight().onTrue(elevator.l2()).whileTrue(rumbleCommand);
+operatorController.dpadLeft().onTrue(l1Elevator).whileTrue(rumbleCommand);
+operatorController.dpadRight().onTrue(l2Elevator).whileTrue(rumbleCommand);
 ```
 
 For the driver controller, use `requestDriverRumble` and `stopDriverRumble`.
@@ -64,21 +64,37 @@ Active requests are logged to `XboxController/DriverRumble` and `XboxController/
 
 ## Guitar Hero Controller
 
-The `GuitarHeroController` class allows a Guitar Hero controller to be used with command-based code. Each input is available as a `Trigger`:
+The `GuitarHeroController` class allows a Guitar Hero controller to be used with command-based code. Create the controller in the `Robot` class with the other controllers:
 
 ```java
-GuitarHeroController guitarHeroController = new GuitarHeroController(2);
-
-guitarHeroController.green().whileTrue(Superstructure.intakeFromGround(elevator, arm, gripper));
-guitarHeroController.yellow().onTrue(elevator.l1());
-guitarHeroController.blue().onTrue(elevator.l2());
-
-// Hold the strum bar up and press a fret to run a different command
-guitarHeroController
-    .red()
-    .and(guitarHeroController.getHID().povUp())
-    .onTrue(elevator.homingSequence());
+public final GuitarHeroController guitarHeroController =
+    new GuitarHeroController(ControllerConstants.GUITAR_HERO_CONTROLLER_PORT);
 ```
+
+Each input is available as a `Trigger`. The frets can be combined with the strum bar to control more commands than there are frets:
+
+```java
+GuitarHeroController guitarHeroController = robot.guitarHeroController;
+
+BooleanSupplier upStrumBar = guitarHeroController.getHID().povUp();
+BooleanSupplier downStrumBar = guitarHeroController.getHID().povDown();
+BooleanSupplier neutralStrumBar = guitarHeroController.getHID().povCenter();
+
+// Press a fret
+guitarHeroController.green().and(neutralStrumBar).whileTrue(groundIntake);
+
+// Hold the strum bar up and press a fret
+guitarHeroController.blue().and(upStrumBar).onTrue(elevatorHoming);
+guitarHeroController.orange().and(upStrumBar).whileTrue(disableElevator);
+
+// Hold the strum bar down and press a fret
+guitarHeroController.green().and(downStrumBar).whileTrue(gripperIntake);
+guitarHeroController.red().and(downStrumBar).whileTrue(gripperEject);
+```
+
+:::note
+The strum bar is neutral by default. A command that uses `neutralStrumBar` also starts when the strum bar is released while a fret is still held.
+:::
 
 | Input | Methods | Notes |
 |---|---|---|

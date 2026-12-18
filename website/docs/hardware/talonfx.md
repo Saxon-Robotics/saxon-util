@@ -40,7 +40,8 @@ public static final TalonFXConfiguration MOTOR_CONFIG =
             new MotorOutputConfigs()
                 .withInverted(InvertedValue.Clockwise_Positive)
                 .withNeutralMode(NeutralModeValue.Brake))
-        .withSlot0(new Slot0Configs().withKP(0.1).withKV(0.12));
+        // Placeholder gains, tune these for your mechanism
+        .withSlot0(new Slot0Configs().withKP(0.0).withKV(0.0));
 ```
 
 ## Adding Followers
@@ -191,7 +192,7 @@ The update frequency of each signal can be changed to reduce CAN bus utilization
 ```java
 RollerIO io =
     new MotorIOTalonFX.Builder(
-            Constants.CANConstants.SUPERSTRUCTURE,
+            Constants.CANConstants.TRADER,
             Constants.CANConstants.TRADER_BELTS,
             TraderConstants.MOTOR_CONFIG)
         .setSignalUpdateFrequency(50.0, 50.0)

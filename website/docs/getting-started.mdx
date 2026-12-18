@@ -9,17 +9,25 @@ import TabItem from '@theme/TabItem';
 
 This guide walks through creating a gripper subsystem with two motors. The finished subsystem can be controlled by an operator, run in a physics simulation, and replayed from a log file.
 
-The structure is based on the code for our 2026 BunnyBots robot. Each subsystem has its own package with two files:
+The structure is based on the Systemcore code for our 2026 BunnyBots robot. The `Robot` class creates the subsystems, and each opmode binds commands to the controllers. Each subsystem has its own package with two files:
 
 ```text
-first/robot
-├── Constants.java
-├── Robot.java
-├── RobotContainer.java
-└── subsystems
-    └── gripper
-        ├── Gripper.java
-        └── GripperConstants.java
+first
+├── Main.java
+└── robot
+    ├── Constants.java
+    ├── Robot.java
+    ├── commands
+    │   └── Superstructure.java
+    ├── opmodes
+    │   ├── auto
+    │   │   └── DoNothingAuto.java
+    │   └── teleop
+    │       └── DefaultTeleop.java
+    └── subsystems
+        └── gripper
+            ├── Gripper.java
+            └── GripperConstants.java
 ```
 
 ## Step 1: Defining the Robot Constants
@@ -52,21 +60,33 @@ public final class Constants {
   public static final class ControllerConstants {
     public static final int DRIVER_CONTROLLER_PORT = 0;
     public static final int OPERATOR_CONTROLLER_PORT = 1;
+    public static final int GUITAR_HERO_CONTROLLER_PORT = 2;
+    public static final double OPERATOR_DEADBAND = 0.1;
   }
 
   public static final class CANConstants {
+    // Placeholder IDs, replace these with the CAN IDs of your devices
+
+    // Superstructure CAN bus
     public static final CANBus SUPERSTRUCTURE = new CANBus(CANPort.CAN_S0);
-    public static final int ELEVATOR_LEFT = 1;
-    public static final int ELEVATOR_RIGHT = 2;
-    public static final int GRIPPER_TOP = 3;
-    public static final int GRIPPER_BOTTOM = 4;
-    public static final int ARM = 5;
-    public static final int ARM_ENCODER = 6;
-    public static final int TRADER_BELTS = 10;
-    public static final int TRADER_ROLLER = 11;
+    public static final int ELEVATOR_LEFT = 0;
+    public static final int ELEVATOR_RIGHT = 0;
+    public static final int GRIPPER_TOP = 0;
+    public static final int GRIPPER_BOTTOM = 0;
+    public static final int ARM = 0;
+    public static final int ARM_ENCODER = 0;
+
+    // Trader CAN bus
+    public static final CANBus TRADER = new CANBus(CANPort.CAN_S4);
+    public static final int TRADER_BELTS = 0;
+    public static final int TRADER_ROLLER = 0;
   }
 }
 ```
+
+:::warning
+The CAN IDs above are placeholders. Replace each one with the ID of your device, which must be unique for each type of device on the same CAN bus.
+:::
 
 ## Step 2: Defining the Subsystem Constants
 
@@ -103,7 +123,8 @@ public final class GripperConstants {
               new MotorOutputConfigs()
                   .withInverted(InvertedValue.Clockwise_Positive)
                   .withNeutralMode(NeutralModeValue.Brake))
-          .withSlot0(new Slot0Configs().withKP(0.1).withKV(0.12));
+          // Placeholder gains, tune these for your mechanism
+          .withSlot0(new Slot0Configs().withKP(0.0).withKV(0.0));
 }
 ```
 
@@ -131,9 +152,10 @@ public final class GripperConstants {
           .inverted(false)
           .idleMode(SparkBaseConfig.IdleMode.kBrake)
           .apply(
+              // Placeholder gains, tune these for your mechanism
               new ClosedLoopConfig()
-                  .pid(0.0001, 0.0, 0.0)
-                  .apply(new FeedForwardConfig().kV(0.0021)));
+                  .pid(0.0, 0.0, 0.0)
+                  .apply(new FeedForwardConfig().kV(0.0)));
 }
 ```
 
@@ -141,7 +163,7 @@ public final class GripperConstants {
 </Tabs>
 
 :::note
-The values above are examples and must be tuned for your mechanism. They also assume a 1:1 gear ratio. For other ratios, see the [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios) pages.
+The gains above are placeholders. Velocity control will not move a real motor until they are tuned for your mechanism. The simulation uses separate gains, which are set in the next step. The configuration also assumes a 1:1 gear ratio. For other ratios, see the [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios) pages.
 :::
 
 ## Step 3: Creating the Subsystem
@@ -305,92 +327,87 @@ public class Gripper extends Subsystem {
 Always call the `periodic()` method of each mechanism at the start of the subsystem's `periodic()` method. Otherwise, its inputs will never be updated.
 :::
 
-## Step 4: Creating the Robot Container
+## Step 4: Updating the Robot Class
 
-The `RobotContainer` class creates each subsystem and binds its commands to controller buttons:
+The `Robot` class configures AdvantageKit, then creates the subsystems and controllers. They are stored in public fields so that they can be used by each opmode. The `robotPeriodic()` method updates every subsystem and then runs the command scheduler.
 
 ```java
 package first.robot;
 
-import first.robot.Constants.ControllerConstants;
+import static first.robot.Constants.*;
+
 import first.robot.subsystems.gripper.Gripper;
-import org.wpilib.command3.button.CommandXboxController;
-
-public class RobotContainer {
-  // Subsystems
-  private final Gripper gripper;
-
-  // Controllers
-  private final CommandXboxController operatorController =
-      new CommandXboxController(ControllerConstants.OPERATOR_CONTROLLER_PORT);
-
-  public RobotContainer() {
-    gripper = new Gripper();
-
-    // Configure the trigger bindings
-    configureBindings();
-  }
-
-  private void configureBindings() {
-    operatorController.b().whileTrue(gripper.intake());
-    operatorController.y().whileTrue(gripper.eject());
-  }
-}
-```
-
-## Step 5: Updating the Robot Class
-
-Finally, configure AdvantageKit and create the `RobotContainer` in the `Robot` class. The `robotPeriodic()` method updates every subsystem and then runs the command scheduler.
-
-```java
-package first.robot;
-
 import org.littletonrobotics.junction.LogFileUtil;
-import org.littletonrobotics.junction.LoggedRobot;
+import org.littletonrobotics.junction.LoggedOpModeRobot;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 import org.saxonrobotics.saxonutil.lib.subsystems.SubsystemManager;
 import org.wpilib.command3.Scheduler;
+import org.wpilib.command3.button.CommandXboxController;
 
-public class Robot extends LoggedRobot {
-  private final RobotContainer robotContainer;
+public class Robot extends LoggedOpModeRobot {
+  // Subsystems
+  public final Gripper gripper;
+
+  // Controllers
+  public final CommandXboxController driverController =
+      new CommandXboxController(ControllerConstants.DRIVER_CONTROLLER_PORT);
+  public final CommandXboxController operatorController =
+      new CommandXboxController(ControllerConstants.OPERATOR_CONTROLLER_PORT);
+
+  private final Scheduler scheduler = Scheduler.getDefault();
 
   public Robot() {
     // Set up data receivers & replay source
-    switch (Constants.currentMode) {
-      case REAL:
+    switch (currentMode) {
+      case REAL -> {
         // Running on a real robot, log to a file and NetworkTables
         Logger.addDataReceiver(new WPILOGWriter());
         Logger.addDataReceiver(new NT4Publisher());
-        break;
-
-      case SIM:
+      }
+      case SIM -> {
         // Running a physics simulator, log to NetworkTables
         Logger.addDataReceiver(new NT4Publisher());
-        break;
-
-      case REPLAY:
+      }
+      case REPLAY -> {
         // Replaying a log, set up replay source
         setUseTiming(false); // Run as fast as possible
         String logPath = LogFileUtil.findReplayLog();
         Logger.setReplaySource(new WPILOGReader(logPath));
         Logger.addDataReceiver(new WPILOGWriter(LogFileUtil.addPathSuffix(logPath, "_sim")));
-        break;
+      }
     }
 
     // Start logging! No more data receivers, replay sources, or metadata values may be added.
     Logger.start();
 
-    // Instantiate the RobotContainer, which creates subsystems and button bindings
-    robotContainer = new RobotContainer();
+    // Instantiate the subsystems after starting the logger
+    gripper = new Gripper();
   }
 
   @Override
   public void robotPeriodic() {
     SubsystemManager.getInstance().periodic(); // Run the periodic method of every subsystem
-    Scheduler.getDefault().run(); // Run the command scheduler
+    scheduler.run(); // Run the command scheduler
+    Logger.recordOutput("Scheduler", Scheduler.proto, scheduler); // Log the running commands
+  }
+}
+```
+
+The `Main` class starts the robot program in the same way as any other WPILib project:
+
+```java
+package first;
+
+import org.wpilib.framework.RobotBase;
+
+public final class Main {
+  private Main() {}
+
+  public static void main(String... args) {
+    RobotBase.startRobot(first.robot.Robot::new);
   }
 }
 ```
@@ -399,9 +416,64 @@ public class Robot extends LoggedRobot {
 Call `SubsystemManager.getInstance().periodic()` before running the scheduler. This makes sure that commands always use the latest sensor data.
 :::
 
+## Step 5: Creating the OpModes
+
+An opmode is a program that can be selected on the Driver Station. Classes with the `@Teleop` or `@Autonomous` annotation are registered automatically if they are in the same package as the `Robot` class, or in a package inside it.
+
+The constructor receives the `Robot` object and binds commands to controller buttons:
+
+```java
+package first.robot.opmodes.teleop;
+
+import first.robot.Robot;
+import first.robot.subsystems.gripper.Gripper;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.button.CommandXboxController;
+import org.wpilib.opmode.OpMode;
+import org.wpilib.opmode.Teleop;
+
+@Teleop
+public class DefaultTeleop implements OpMode {
+  /** This constructor is called automatically when the opmode is selected. */
+  public DefaultTeleop(Robot robot) {
+    Gripper gripper = robot.gripper;
+    CommandXboxController operatorController = robot.operatorController;
+
+    /* Gripper commands */
+    Command gripperIntake = gripper.intake();
+    Command gripperEject = gripper.eject();
+
+    /* Operator controls */
+    operatorController.b().whileTrue(gripperIntake);
+    operatorController.y().whileTrue(gripperEject);
+  }
+}
+```
+
+Bindings created in an opmode are only active while that opmode is selected. This allows each opmode to have different controls.
+
+Autonomous opmodes follow the same structure. The example below does nothing:
+
+```java
+package first.robot.opmodes.auto;
+
+import first.robot.Robot;
+import org.wpilib.opmode.Autonomous;
+import org.wpilib.opmode.OpMode;
+
+@Autonomous
+public class DoNothingAuto implements OpMode {
+  public DoNothingAuto(Robot robot) {}
+}
+```
+
+:::warning
+Always create subsystems in the `Robot` class. Opmodes are created each time that they are selected, so a subsystem created in an opmode would be created more than once.
+:::
+
 ## Step 6: Viewing the Data
 
-Start the robot simulation and connect to it using [AdvantageScope](https://docs.advantagescope.org). Enable the robot and hold the B button on the operator controller to run the gripper. The following fields should update:
+Start the robot simulation and connect to it using [AdvantageScope](https://docs.advantagescope.org). Select the `DefaultTeleop` opmode, enable the robot, and hold the B button on the operator controller to run the gripper. The following fields should update:
 
 - `Gripper/VelocityRPS`: The measured velocity of the gripper
 - `Gripper/AppliedVoltage`: The voltage applied to the motors
@@ -416,3 +488,5 @@ The following pages include complete examples for other types of mechanisms:
 
 - [Arm](mechanisms/pivot.mdx#example-subsystem), using a `Pivot` and a CANcoder
 - [Elevator](mechanisms/linear-system.mdx#example-subsystem), using a `LinearSystem` with two motors
+
+To combine several subsystems into one command, see [Combining Subsystems](commands.md#combining-subsystems).

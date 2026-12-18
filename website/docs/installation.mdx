@@ -36,7 +36,7 @@ Commands v3 cannot be installed in the same project as Commands v2. Remove `Comm
 | Method | Description | Recommended For |
 |---|---|---|
 | **JAR file** | The library is built once and copied into your project. | Most teams. This is the simplest option. |
-| **Git submodule** | The source code of the library is included in your project and compiled with your robot code. | Teams that want to update using Git, or view and modify the source code. |
+| **Git submodule** | The source code of the library is included in your project and built together with your robot code. | Teams that want to update using Git, or view and modify the source code. |
 
 :::warning
 Only use one method in each project. Using both will include two copies of every class.
@@ -95,28 +95,27 @@ This clones the library into a folder called `saxon-util` and creates a `.gitmod
 
 ### Configuring Gradle
 
-Next, add the following blocks to the `build.gradle` file of your robot project. The `sourceSets` block compiles the library with your robot code. The lines under `dependencies` should be combined with the existing `dependencies` block.
+The library is added using a Gradle [composite build](https://docs.gradle.org/current/userguide/composite_builds.html), which compiles saxon-util together with your robot code. First, add the following line to the end of the `settings.gradle` file of your robot project:
 
 ```groovy
-sourceSets {
-    main {
-        java {
-            srcDir 'saxon-util/src/main/java'
-        }
-    }
-}
+includeBuild('saxon-util')
+```
 
+Next, add the library to the `build.gradle` file. Note that it should be combined with the existing `dependencies` block.
+
+```groovy
 dependencies {
     // ...
-    compileOnly 'org.projectlombok:lombok:1.18.46'
-    annotationProcessor 'org.projectlombok:lombok:1.18.46'
-
-    def akitJson = new groovy.json.JsonSlurper().parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
-    annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
+    // Local saxon-util submodule (composite build, see settings.gradle)
+    implementation 'org.saxonrobotics:saxon-util:3.2.2'
 }
 ```
 
-Lombok and the AdvantageKit annotation processor generate some of the code used by the library, so both are required. If your project already includes the AdvantageKit lines, do not add them again.
+Gradle uses the source code in the `saxon-util` folder instead of downloading the library, so changes to the submodule are included the next time that the robot code is built. The version number does not need to be changed when the submodule is updated.
+
+:::note
+The submodule folder must be named `saxon-util`. Gradle uses the name of the folder to match it with the dependency.
+:::
 
 :::note
 If your project uses Spotless, exclude `saxon-util/**` from each of its targets. Otherwise, it may reformat the files in the submodule.
@@ -137,7 +136,7 @@ git submodule update --init
 ```
 
 :::tip
-If the build fails because `org.saxonrobotics` cannot be found, check whether the `saxon-util` folder is empty. This means that the submodule has not been downloaded.
+If the build fails with the message "Could not find org.saxonrobotics:saxon-util", check whether the `saxon-util` folder is empty. This means that the submodule has not been downloaded.
 :::
 
 ### Updating the Submodule
@@ -157,7 +156,7 @@ After updating, check that your vendor libraries still match the versions used b
 
 ## Configuring AdvantageKit
 
-All mechanisms in saxon-util log data using AdvantageKit. The main `Robot` class **must inherit from `LoggedRobot`**, and the `Logger` must be configured and started in its constructor. Refer to the [AdvantageKit documentation](https://docs.advantagekit.org/getting-started/installation/existing-projects) for details.
+All mechanisms in saxon-util log data using AdvantageKit. The main `Robot` class **must inherit from `LoggedOpModeRobot`** (or `LoggedRobot` if your project does not use opmodes), and the `Logger` must be configured and started in its constructor. Refer to the [AdvantageKit documentation](https://docs.advantagekit.org/getting-started/installation/existing-projects) for details.
 
 ## Next Steps
 

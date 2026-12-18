@@ -22,25 +22,28 @@ To create a subsystem, extend the `Subsystem` class and override any of the foll
 public class Trader extends Subsystem {
   private final Roller roller;
 
-  private final Alert disconnectedAlert =
-      new Alert("Trader/Disconnected", "Trader motor disconnected.", Alert.Level.HIGH);
+  private final Alert beltsDisconnectedAlert =
+      new Alert("Trader/BeltsDisconnected", "Trader belts motor disconnected.", Alert.Level.HIGH);
+  private final Alert rollerDisconnectedAlert =
+      new Alert("Trader/RollerDisconnected", "Trader roller motor disconnected.", Alert.Level.HIGH);
 
   public Trader() {
     RollerIO io =
         switch (Constants.currentMode) {
           case REAL ->
               new MotorIOTalonFX.Builder(
-                      Constants.CANConstants.SUPERSTRUCTURE,
+                      Constants.CANConstants.TRADER,
                       Constants.CANConstants.TRADER_BELTS,
                       TraderConstants.MOTOR_CONFIG)
+                  .addFollower(Constants.CANConstants.TRADER_ROLLER, MotorAlignmentValue.Opposed)
                   .build();
           case SIM ->
               new RollerIOSim(
-                  DCMotor.getKrakenX60(1),
+                  DCMotor.getKrakenX60(2),
                   new MotorIO.RotationalMechanismConstraints(1, TraderConstants.MOI, 0, 0, 0, 0),
                   0.5,
                   0,
-                  0);
+                  1);
           case REPLAY -> new RollerIO() {};
         };
     roller = new Roller("Trader", io, () -> true);
@@ -49,7 +52,8 @@ public class Trader extends Subsystem {
   @Override
   public void periodic() {
     roller.periodic(); // Update and log inputs
-    disconnectedAlert.set(!roller.isConnected());
+    beltsDisconnectedAlert.set(!roller.isConnected());
+    rollerDisconnectedAlert.set(!roller.getFollowerConnected()[0]);
   }
 
   public Command eject() {
@@ -65,6 +69,24 @@ public class Trader extends Subsystem {
 ```
 
 For a complete guide, see [Your First Subsystem](getting-started.mdx).
+
+Subsystems are created in the constructor of the `Robot` class and stored in public fields. Each [opmode](getting-started.mdx#step-5-creating-the-opmodes) then uses these fields to bind commands:
+
+```java
+public class Robot extends LoggedOpModeRobot {
+  public final Elevator elevator;
+  public final Arm arm;
+  public final Gripper gripper;
+
+  public Robot() {
+    // Configure and start the logger here
+
+    elevator = new Elevator();
+    arm = new Arm(elevator::getPositionMeters);
+    gripper = new Gripper();
+  }
+}
+```
 
 ## Enabling and Disabling
 

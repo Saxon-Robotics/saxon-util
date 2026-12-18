@@ -5,7 +5,7 @@ title: What is saxon-util?
 
 # What is saxon-util?
 
-saxon-util is a Java library of utility classes for FRC robots, developed by Saxon Robotics. It is built on WPILib 2027, Commands v3, and [AdvantageKit](https://docs.advantagekit.org).
+saxon-util is a Java library of utility classes for FRC robots, developed by Saxon Robotics. It is built on WPILib 2027 for Systemcore, Commands v3, and [AdvantageKit](https://docs.advantagekit.org).
 
 Most FRC robots are made of the same few mechanisms: rollers, pivots, and elevators. Each one needs code to control its motors, log its data, and run in simulation. saxon-util provides this code, so your subsystems only need to describe what the mechanism should _do_.
 

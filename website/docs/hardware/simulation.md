@@ -52,12 +52,10 @@ PivotIO io =
             ArmConstants.MIN_ANGLE_RAD,
             ArmConstants.MAX_ANGLE_RAD,
             ArmConstants.MAX_ANGLE_RAD), // Starting angle
-        ArmConstants.PIVOT_CONFIG.Slot0.kP, // kP (volts per rotation)
-        ArmConstants.PIVOT_CONFIG.Slot0.kD, // kD
+        ArmConstants.SIM_KP, // kP (volts per rotation)
+        0, // kD
         0); // Number of followers
 ```
-
-When using a TalonFX with voltage control, the gains from the motor configuration can be used as a starting point because they have the same units.
 
 The simulation includes gravity, where an angle of zero is horizontal. The moment of inertia can be found using CAD software, or estimated from the length and mass of the arm as shown above.
 
@@ -73,10 +71,8 @@ LinearSystemIO io =
                 ElevatorConstants.DRUM_RADIUS * ElevatorConstants.NUM_STAGES, // Meters
                 ElevatorConstants.MIN_HEIGHT_METERS,
                 ElevatorConstants.MAX_HEIGHT_METERS),
-            // kP (volts per motor rotation)
-            ElevatorConstants.MOTOR_CONFIG.Slot0.kP / ElevatorConstants.GEAR_RATIO,
-            // kD
-            ElevatorConstants.MOTOR_CONFIG.Slot0.kD / ElevatorConstants.GEAR_RATIO,
+            ElevatorConstants.SIM_KP, // kP (volts per motor rotation)
+            0, // kD
             1) // Number of followers
         // Max velocity (motor rotations/sec) and acceleration (motor rotations/sec^2)
         .withProfiledPID(

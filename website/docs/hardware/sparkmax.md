@@ -28,9 +28,10 @@ public static final SparkBaseConfig MOTOR_CONFIG =
         .inverted(false)
         .idleMode(SparkBaseConfig.IdleMode.kBrake)
         .apply(
+            // Placeholder gains, tune these for your mechanism
             new ClosedLoopConfig()
-                .pid(0.0001, 0.0, 0.0)
-                .apply(new FeedForwardConfig().kV(0.0021)));
+                .pid(0.0, 0.0, 0.0)
+                .apply(new FeedForwardConfig().kV(0.0)));
 ```
 
 ## Adding Followers
@@ -124,8 +125,9 @@ The absolute encoder can also be used directly for position control:
 public static final SparkBaseConfig PIVOT_CONFIG =
     new SparkMaxConfig()
         .apply(
+            // Placeholder gains, tune these for your mechanism
             new ClosedLoopConfig()
-                .pid(2.0, 0.0, 0.0)
+                .pid(0.0, 0.0, 0.0)
                 .feedbackSensor(FeedbackSensor.kAbsoluteEncoder));
 ```
 

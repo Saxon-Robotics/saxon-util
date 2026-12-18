@@ -158,11 +158,15 @@ public final class ElevatorConstants {
   public static final double MIN_HEIGHT_METERS = 0;
   public static final double MAX_HEIGHT_METERS = Units.inchesToMeters(45);
 
+  // Only used in simulation
+  public static final double SIM_KP = 2.0; // Volts per motor rotation
+
   // Motion profile, measured at the drum
   public static final double MAX_VELOCITY = 8; // Rotations per second
   public static final double MAX_ACCELERATION = 40; // Rotations per second squared
 
   public enum Setpoint {
+    NONE(Inches.of(0)),
     STOWED(Inches.of(0)),
     RAMP(Inches.of(4)),
     L1(Inches.of(21)),
@@ -191,11 +195,12 @@ public final class ElevatorConstants {
               new FeedbackConfigs()
                   .withFeedbackSensorSource(FeedbackSensorSourceValue.RotorSensor)
                   .withSensorToMechanismRatio(GEAR_RATIO))
+          // Placeholder gains, tune these for your mechanism
           .withSlot0(
               new Slot0Configs()
-                  .withKP(20)
-                  .withKV(1.08)
-                  .withKG(0.35)
+                  .withKP(0.0)
+                  .withKV(0.0)
+                  .withKG(0.0)
                   .withGravityType(GravityTypeValue.Elevator_Static))
           .withMotionMagic(
               new MotionMagicConfigs()
@@ -204,7 +209,13 @@ public final class ElevatorConstants {
 }
 ```
 
+:::note
+The gains above are placeholders and must be tuned for your mechanism.
+:::
+
 ### Subsystem
+
+The `goTo` command moves the elevator to any of the setpoints, and finishes when it arrives. The `NONE` setpoint is used when the elevator is not moving to a setpoint, such as during manual control:
 
 ```java
 package first.robot.subsystems.elevator;
@@ -241,7 +252,7 @@ public class Elevator extends Subsystem {
           "Elevator/RightDisconnected", "Disconnected elevator motor on the right side.", Alert.Level.HIGH);
 
   private Setpoint setpoint = Setpoint.STOWED;
-  private boolean isHomed;
+  private boolean coastOverride;
 
   public Elevator() {
     LinearSystemIO io =
@@ -264,8 +275,8 @@ public class Elevator extends Subsystem {
                           ElevatorConstants.DRUM_RADIUS * ElevatorConstants.NUM_STAGES,
                           ElevatorConstants.MIN_HEIGHT_METERS,
                           ElevatorConstants.MAX_HEIGHT_METERS),
-                      ElevatorConstants.MOTOR_CONFIG.Slot0.kP / ElevatorConstants.GEAR_RATIO,
-                      ElevatorConstants.MOTOR_CONFIG.Slot0.kD / ElevatorConstants.GEAR_RATIO,
+                      ElevatorConstants.SIM_KP,
+                      0,
                       1)
                   .withProfiledPID(
                       ElevatorConstants.MAX_VELOCITY * ElevatorConstants.GEAR_RATIO,
@@ -281,6 +292,7 @@ public class Elevator extends Subsystem {
 
     elevator =
         new LinearSystem.Builder("Elevator", io)
+            .setBrakeMode(() -> !coastOverride)
             .configureMotionConversion(ElevatorConstants.NUM_STAGES, drumRadius)
             .enableVisualization()
             .build();
@@ -295,63 +307,69 @@ public class Elevator extends Subsystem {
 
   private void runSetpoint(Setpoint setpoint) {
     this.setpoint = setpoint;
-    elevator.runPosition(setpoint.height);
     Logger.recordOutput("Elevator/State", setpoint.toString());
+    if (setpoint == Setpoint.NONE) return;
+    elevator.runPosition(setpoint.height);
   }
 
-  public Command stow() {
-    return startEnd(() -> runSetpoint(Setpoint.STOWED), () -> {})
-        .until(this::hasReachedSetpoint)
-        .named("Elevator Stow");
-  }
-
-  public Command l1() {
-    return startEnd(() -> runSetpoint(Setpoint.L1), () -> {})
-        .until(this::hasReachedSetpoint)
-        .named("L1 Elevator");
-  }
-
-  public Command l2() {
-    return startEnd(() -> runSetpoint(Setpoint.L2), () -> {})
-        .until(this::hasReachedSetpoint)
-        .named("L2 Elevator");
+  /** Moves the elevator to a setpoint. */
+  public Command goTo(Setpoint setpoint) {
+    return run(co -> {
+          runSetpoint(setpoint);
+          while (!hasReachedSetpoint()) {
+            co.yield();
+          }
+        })
+        .named("Elevator " + setpoint.toString());
   }
 
   /** Controls the velocity of the elevator using a joystick, then holds its position. */
   public Command manualControl(DoubleSupplier joystick) {
-    return runEnd(
+    return startRun(
+            () -> runSetpoint(Setpoint.NONE),
             () -> {
               double magnitude = Math.clamp(joystick.getAsDouble(), -1.0, 1.0);
               elevator.runVelocity(magnitude * ElevatorConstants.MAX_MANUAL_VELOCITY);
-            },
-            () -> elevator.runVelocity(0))
-        .named("Manual Elevator");
+            })
+        .whenExited(() -> elevator.runVelocity(0)) // Hold position
+        .named("Elevator Manual Control");
   }
 
   /** Lowers the elevator until it stops moving, then resets its position. */
   public Command homingSequence() {
     Debouncer homingDebouncer = new Debouncer(0.5, Debouncer.DebounceType.RISING);
 
-    return startRun(
-            () -> {
-              isHomed = false;
-              homingDebouncer.calculate(false);
-              elevator.runVoltage(-ElevatorConstants.HOMING_VOLTAGE);
-            },
-            () -> {
-              // Only reset the position once the elevator has stopped moving
-              if (homingDebouncer.calculate(
-                  Math.abs(elevator.getVelocityRadPerSec())
-                      <= ElevatorConstants.HOMING_VELOCITY_THRESHOLD)) {
-                elevator.stop();
-                elevator.resetPosition(Rotations.of(0));
-                setpoint = Setpoint.STOWED;
-                isHomed = true;
-              }
-            })
-        .until(() -> isHomed)
+    return run(co -> {
+          runSetpoint(Setpoint.NONE);
+          homingDebouncer.calculate(false);
+          elevator.runVoltage(-ElevatorConstants.HOMING_VOLTAGE);
+
+          // Wait for the elevator to stop moving
+          while (!homingDebouncer.calculate(
+              Math.abs(elevator.getVelocityRadPerSec())
+                  <= ElevatorConstants.HOMING_VELOCITY_THRESHOLD)) {
+            co.yield();
+          }
+
+          elevator.resetPosition(Rotations.of(0));
+        })
         .whenExited(elevator::stop)
         .named("Elevator Homing");
+  }
+
+  /** Allows the elevator to be moved by hand until interrupted. */
+  public Command release() {
+    return startEnd(
+            () -> {
+              coastOverride = true;
+              elevator.stop(); // Coast
+            },
+            () -> {
+              coastOverride = false;
+              elevator.stop(); // Brake
+            })
+        .withPriority(10)
+        .named("Elevator Release");
   }
 
   @AutoLogOutput(key = "Elevator/HeightMeters")
@@ -361,10 +379,32 @@ public class Elevator extends Subsystem {
 
   @AutoLogOutput(key = "Elevator/AtSetpoint")
   public boolean hasReachedSetpoint() {
+    if (setpoint == Setpoint.NONE) return false;
     return Math.abs(setpoint.height.in(Meters) - getPositionMeters())
         < ElevatorConstants.SETPOINT_TOLERANCE;
   }
 }
+```
+
+### Bindings
+
+The commands are bound to buttons in an [opmode](../getting-started.mdx#step-5-creating-the-opmodes). The joystick overrides the other commands whenever it is moved:
+
+```java
+DoubleSupplier elevatorJoystick =
+    () ->
+        -MathUtil.applyDeadband(
+            operatorController.getLeftY(), ControllerConstants.OPERATOR_DEADBAND);
+
+// Elevator override
+new Trigger(() -> elevatorJoystick.getAsDouble() != 0.0)
+    .whileTrue(elevator.manualControl(elevatorJoystick));
+
+operatorController.dpadDown().onTrue(elevator.goTo(ElevatorConstants.Setpoint.RAMP));
+operatorController.dpadLeft().onTrue(elevator.goTo(ElevatorConstants.Setpoint.L1));
+operatorController.dpadRight().onTrue(elevator.goTo(ElevatorConstants.Setpoint.L2));
+operatorController.leftBumper().onTrue(elevator.homingSequence());
+operatorController.menu().whileTrue(elevator.release());
 ```
 
 :::note

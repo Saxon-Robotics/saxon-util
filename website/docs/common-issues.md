@@ -27,9 +27,21 @@ Every alert requires a unique ID. This error occurs when:
 
 Use a descriptive ID for each alert, such as `Gripper/TopDisconnected`. See [Reading Data](mechanisms/common.md#reading-data) for an example.
 
+## Buttons Do Not Run Any Commands
+
+Bindings created in an opmode are only active while that opmode is selected. Check that:
+
+1. The correct opmode is selected on the Driver Station, and the robot is enabled.
+2. The opmode has the `@Teleop` annotation, and is in the same package as the `Robot` class or in a package inside it.
+3. `Scheduler.getDefault().run()` is called in `robotPeriodic()`.
+
+## A Command Ends Immediately
+
+Commands started with `fork` are canceled when the command that started them ends. If the last line of a coroutine is `co.fork(...)`, the forked commands only run for one loop cycle. Use `co.await(...)` or `co.awaitAll(...)` instead. See [Combining Subsystems](commands.md#combining-subsystems) for an example.
+
 ## Data Is Missing During Replay
 
-Subsystems should be created _after_ calling `Logger.start()`. Create the `RobotContainer` at the end of the `Robot` constructor rather than in a field initializer, as shown in [Your First Subsystem](getting-started.mdx#step-5-updating-the-robot-class). See [Uninitialized Inputs](https://docs.advantagekit.org/getting-started/common-issues/uninitialized-inputs) in the AdvantageKit documentation for more information.
+Subsystems should be created _after_ calling `Logger.start()`. Create them at the end of the `Robot` constructor rather than in a field initializer, as shown in [Your First Subsystem](getting-started.mdx#step-4-updating-the-robot-class). See [Uninitialized Inputs](https://docs.advantagekit.org/getting-started/common-issues/uninitialized-inputs) in the AdvantageKit documentation for more information.
 
 ## The Motor Stops Responding
 
