@@ -66,14 +66,17 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
       throw new IllegalArgumentException("Every follower motor must have an alignment value!");
     }
 
+    SparkBaseConfig followerConfig = new SparkMaxConfig();
+    followerConfig.apply(config);
+
     for (int i = 0; i < followers.length; i++) {
-      config.follow(leader.getDeviceId(), followersOpposed[i]);
+      followerConfig.follow(leader.getDeviceId(), followersOpposed[i]);
       SparkMax follower = followers[i];
       tryUntilOk(
           5,
           () ->
               follower.configure(
-                  config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
+                  followerConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
     }
 
     controller = leader.getClosedLoopController();
