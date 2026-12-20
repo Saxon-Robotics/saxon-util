@@ -12,10 +12,7 @@ import org.wpilib.math.util.Units;
 import org.wpilib.simulation.ElevatorSim;
 import org.wpilib.units.measure.Angle;
 
-/**
- * Simulated elevator IO backed by {@link ElevatorSim}. Positions and velocities are in mechanism
- * (drum) units, matching the hardware motor IOs.
- */
+/** Simulated elevator IO backed by {@link ElevatorSim}. */
 public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   private final ElevatorSim sim;
   private ProfiledPIDController profiledPID;
@@ -121,7 +118,7 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
 
   @Override
   public void setPosition(Angle angle) {
-    if (velocityControl) {
+    if (!isClosedLoop || velocityControl) {
       double currentPositionRot = Units.radiansToRotations(carriageMetersToRad(sim.getPosition()));
       double currentVelocityRot = Units.radiansToRotations(carriageMetersToRad(sim.getVelocity()));
       pid.reset();
@@ -137,7 +134,7 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
 
   @Override
   public void setVelocity(double rps) {
-    if (!velocityControl) {
+    if (!isClosedLoop || !velocityControl) {
       pid.reset();
     }
     this.targetVelocityRPS = rps;
@@ -148,6 +145,11 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   @Override
   public void resetPosition(Angle angle) {
     sim.setState(radsToCarriageMeters(angle.in(Radians)), 0.0);
+    pid.reset();
+    if (profiledPID != null) {
+      profiledPID.reset(angle.in(Rotations), 0.0);
+    }
+    lastSetpointVelocityRPS = 0.0;
   }
 
   /** Convert carriage height in meters to mechanism (drum) radians. */

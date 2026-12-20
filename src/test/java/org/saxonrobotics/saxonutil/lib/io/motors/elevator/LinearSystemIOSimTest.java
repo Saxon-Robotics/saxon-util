@@ -74,4 +74,40 @@ class LinearSystemIOSimTest {
     assertTrue(inputs.positionRad > 0, "position should increase");
     assertEquals(0.5, rps, 0.05);
   }
+
+  @Test
+  void resetsControllersOnOpenLoopAndResetPosition() {
+    var io =
+        new LinearSystemIOSim(
+                DCMotor.getKrakenX60(2),
+                new MotorIO.LinearMechanismConstraints(9.0, 5.0, 0.02, 2, 0.0, 0.5),
+                50.0,
+                0.0,
+                1)
+            .withProfiledPID(2.0, 10.0);
+    var inputs = new LinearSystemIO.LinearSystemIOInputs();
+
+    // Move to 10 rad, then switch to open-loop and reset to 2 rad
+    io.setPosition(Radians.of(10.0));
+    for (int i = 0; i < 100; i++) io.updateInputs(inputs);
+    io.setVoltage(0.0);
+    io.resetPosition(Rotations.of(0.5));
+    io.updateInputs(inputs);
+    assertEquals(Math.PI, inputs.positionRad, 0.1);
+
+    // Re-entering position control at the reset position should hold near 0.5 rot without jumping
+    io.setPosition(Rotations.of(0.5));
+    io.updateInputs(inputs);
+    assertEquals(Math.PI, inputs.positionRad, 0.15);
+  }
+
+  @Test
+  void rejectsInvalidConstraints() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new MotorIO.LinearMechanismConstraints(9.0, 5.0, 0.02, 0, 0.0, 0.5));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new MotorIO.LinearMechanismConstraints(9.0, 5.0, 0.0, 1, 0.0, 0.5));
+  }
 }
