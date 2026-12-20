@@ -139,6 +139,7 @@ public class Example extends Subsystem {
                   CANPort.CAN_S0,
                   CANConstants.EXAMPLE_ROLLER_LEADER,
                   ExampleConstants.ROLLER_SPARK_CONFIG,
+                  ExampleConstants.ROLLER_GEAR_RATIO,
                   new int[] {
                     CANConstants.EXAMPLE_ROLLER_FOLLOWER_1,
                     CANConstants.EXAMPLE_ROLLER_FOLLOWER_2,
@@ -167,7 +168,8 @@ public class Example extends Subsystem {
               new MotorIOSparkMax(
                   CANPort.CAN_S0,
                   CANConstants.EXAMPLE_PIVOT_MOTOR,
-                  ExampleConstants.PIVOT_SPARK_CONFIG);
+                  ExampleConstants.PIVOT_SPARK_CONFIG,
+                  ExampleConstants.PIVOT_GEAR_RATIO);
           case SIM ->
               new PivotIOSim(
                   DCMotor.getNEO(1),
@@ -196,6 +198,7 @@ public class Example extends Subsystem {
                   CANPort.CAN_S0,
                   CANConstants.EXAMPLE_ELEVATOR_LEADER,
                   ExampleConstants.ELEVATOR_SPARK_CONFIG,
+                  ExampleConstants.ELEVATOR_GEAR_RATIO,
                   new int[] {CANConstants.EXAMPLE_ELEVATOR_FOLLOWER},
                   new boolean[] {false});
           case SIM ->

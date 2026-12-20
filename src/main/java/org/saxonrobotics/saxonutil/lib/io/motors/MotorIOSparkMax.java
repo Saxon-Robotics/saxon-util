@@ -4,6 +4,7 @@ import static org.saxonrobotics.saxonutil.dependencies.SparkUtil.*;
 import static org.wpilib.units.Units.*;
 
 import com.revrobotics.*;
+import com.revrobotics.spark.FeedbackSensor;
 import com.revrobotics.spark.SparkClosedLoopController;
 import com.revrobotics.spark.SparkLowLevel;
 import com.revrobotics.spark.SparkMax;
@@ -33,23 +34,51 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   private final SparkMax leader;
   private final SparkMax[] followers;
+  private final RelativeEncoder leaderEncoder;
 
   private final SparkClosedLoopController controller;
   private SparkLowLevel.ControlType positionControlType = SparkLowLevel.ControlType.kPosition;
-
   private List<ControlRequest> customRequests;
 
-  private final RelativeEncoder leaderEncoder;
-
+  private final double rotorToMechanismRatio;
+  private double feedbackToMechanismRatio;
   private boolean brakeMode;
 
+  /**
+   * Constructs a new MotorIOSparkMax.
+   *
+   * @param canbus The port of the CAN bus that the SPARK MAX is connected to.
+   * @param id The CAN ID of the SPARK MAX.
+   * @param config The desired configuration to be applied to the SPARK MAX.
+   * @param gearRatio The ratio of motor rotations to mechanism rotations. For example, if the motor
+   *     sits behind a 3:1 reduction, this value should be set to 3.0. If the mechanism is directly
+   *     driven, this value should be 1.0.
+   * @param followerIds The CAN IDs of the follower motor controllers as an array of integers. This
+   *     value should not be null; if you do not have any followers, use {@link
+   *     MotorIOSparkMax(CANPort, int, SparkBaseConfig, double)} instead.
+   * @param followersOpposed Whether each follower motor should run opposed to the leader, as an
+   *     array of booleans. Each index in this array should match the index of the desired follower
+   *     for which its value should apply to. This value should not be null; if you do not have any
+   *     followers, use {@link MotorIOSparkMax(CANPort, int, SparkBaseConfig, double)} instead.
+   */
   @SuppressWarnings("resource")
   public MotorIOSparkMax(
       CANPort canbus,
       int id,
       SparkBaseConfig config,
+      double gearRatio,
       int[] followerIds,
       boolean[] followersOpposed) {
+    if (!Double.isFinite(gearRatio) || gearRatio <= 0) {
+      throw new IllegalArgumentException("gearRatio must be finite and positive: " + gearRatio);
+    }
+    if (followerIds == null || followersOpposed == null) {
+      throw new IllegalArgumentException("followerIds and followersOpposed must not be null");
+    }
+    if (followerIds.length != followersOpposed.length) {
+      throw new IllegalArgumentException("Every follower motor must have an alignment value!");
+    }
+
     leader = new SparkMax(canbus, id, SparkLowLevel.MotorType.kBrushless);
     followers = new SparkMax[followerIds.length];
     for (int i = 0; i < followers.length; i++) {
@@ -62,14 +91,15 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
             leader.configure(
                 config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
-    if (followers.length != followersOpposed.length) {
-      throw new IllegalArgumentException("Every follower motor must have an alignment value!");
-    }
-
-    SparkBaseConfig followerConfig = new SparkMaxConfig();
-    followerConfig.apply(config);
+    this.rotorToMechanismRatio = gearRatio;
+    FeedbackSensor sensor = leader.configAccessor.closedLoop.getFeedbackSensor();
+    boolean feedbackInMotorUnits =
+        sensor == FeedbackSensor.kPrimaryEncoder || sensor == FeedbackSensor.kNoSensor;
+    this.feedbackToMechanismRatio = feedbackInMotorUnits ? gearRatio : 1.0;
 
     for (int i = 0; i < followers.length; i++) {
+      SparkBaseConfig followerConfig = new SparkMaxConfig();
+      followerConfig.apply(config);
       followerConfig.follow(leader.getDeviceId(), followersOpposed[i]);
       SparkMax follower = followers[i];
       tryUntilOk(
@@ -87,10 +117,38 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
     this.brakeMode = leader.configAccessor.getIdleMode() == SparkBaseConfig.IdleMode.kBrake;
   }
 
-  public MotorIOSparkMax(CANPort canbus, int id, SparkBaseConfig config) {
-    this(canbus, id, config, new int[0], new boolean[0]);
+  /**
+   * Constructs a new MotorIOSparkMax.
+   *
+   * @param canbus The port of the CAN bus that the SPARK MAX is connected to.
+   * @param id The CAN ID of the SPARK MAX.
+   * @param config The desired configuration to be applied to the SPARK MAX.
+   * @param gearRatio The ratio of motor rotations to mechanism rotations. For example, if the motor
+   *     sits behind a 3:1 reduction, this value should be set to 3.0. If the mechanism is directly
+   *     driven, this value should be 1.0.
+   */
+  public MotorIOSparkMax(CANPort canbus, int id, SparkBaseConfig config, double gearRatio) {
+    this(canbus, id, config, gearRatio, new int[0], new boolean[0]);
   }
 
+  /**
+   * Configure this motor to apply a ratio between its encoder and mechanism. Use this if you are
+   * using an external encoder for feedback (e.g. alternate/absolute) that is behind a gear ratio
+   * and not directly mounted at the mechanism's output shaft.
+   */
+  public MotorIOSparkMax withFeedbackToMechanismRatio(double ratio) {
+    if (!Double.isFinite(ratio) || ratio <= 0) {
+      throw new IllegalArgumentException(
+          "feedbackToMechanismRatio must be finite and positive: " + ratio);
+    }
+    this.feedbackToMechanismRatio = ratio;
+    return this;
+  }
+
+  /**
+   * Allows the use of MAXMotion with this SPARK MAX. The controller will use {@link
+   * com.revrobotics.spark.SparkLowLevel.ControlType#kPosition} by default.
+   */
   public MotorIOSparkMax withPositionControlType(SparkLowLevel.ControlType controlType) {
     switch (controlType) {
       case kPosition, kMAXMotionPositionControl -> this.positionControlType = controlType;
@@ -102,7 +160,8 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   /**
    * This method provides a way to control the motor through any user-defined request given a
    * desired output. The slot numbers of custom control requests and callbacks are zero-indexed in
-   * the order they are added.
+   * the order they are added. Note: The output will not automatically take gear ratios into
+   * account, so the request should consider this when accepting output values.
    */
   public MotorIOSparkMax addControlRequest(ControlRequest request) {
     if (customRequests == null) {
@@ -140,23 +199,27 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   @Override
   public void updateInputs(RollerIOInputs inputs) {
-    inputs.velocityRPS = leaderEncoder.getVelocity().get() / 60.0;
+    inputs.velocityRPS = leaderEncoder.getVelocity().get() / 60.0 / rotorToMechanismRatio;
     updateMotorInputs(inputs);
   }
 
   @Override
   public void updateInputs(PivotIOInputs inputs) {
-    inputs.positionDeg = Units.rotationsToDegrees(leaderEncoder.getPosition().get());
+    inputs.positionDeg =
+        Units.rotationsToDegrees(leaderEncoder.getPosition().get()) / rotorToMechanismRatio;
     inputs.velocityDegPerSec =
-        DegreesPerSecond.convertFrom(leaderEncoder.getVelocity().get(), RotationsPerMinute);
+        DegreesPerSecond.convertFrom(leaderEncoder.getVelocity().get(), RotationsPerMinute)
+            / rotorToMechanismRatio;
     updateMotorInputs(inputs);
   }
 
   @Override
   public void updateInputs(LinearSystemIOInputs inputs) {
-    inputs.positionRad = Units.rotationsToRadians(leaderEncoder.getPosition().get());
+    inputs.positionRad =
+        Units.rotationsToRadians(leaderEncoder.getPosition().get()) / rotorToMechanismRatio;
     inputs.velocityRadPerSec =
-        Units.rotationsPerMinuteToRadiansPerSecond(leaderEncoder.getVelocity().get());
+        Units.rotationsPerMinuteToRadiansPerSecond(leaderEncoder.getVelocity().get())
+            / rotorToMechanismRatio;
     updateMotorInputs(inputs);
   }
 
@@ -167,20 +230,33 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   @Override
   public void setPosition(Angle angle) {
-    controller.setSetpoint(angle.in(Rotations), positionControlType);
+    controller.setSetpoint(angle.in(Rotations) * feedbackToMechanismRatio, positionControlType);
   }
 
   @Override
   public void setVelocity(double rps) {
-    controller.setSetpoint(rps * 60, SparkLowLevel.ControlType.kVelocity);
+    controller.setSetpoint(
+        rps * 60 * feedbackToMechanismRatio, SparkLowLevel.ControlType.kVelocity);
   }
 
+  /**
+   * Set the output of the motor using a configured custom request.
+   *
+   * @param slot The zero-indexed slot of the request based on the order of configuration. This is
+   *     shared between custom requests and callbacks.
+   * @param output Output of the motor. This will not take gear ratios into account.
+   */
   @Override
   public void setOutput(int slot, double output) {
     if (customRequests == null || slot < 0 || slot >= customRequests.size()) return;
     customRequests.get(slot).apply(leader, output);
   }
 
+  /**
+   * Run a configured custom callback.
+   *
+   * @param slot The zero-indexed slot of the request based on the order of configuration.
+   */
   @Override
   public void runCallback(int slot) {
     setOutput(slot, 0);
@@ -216,7 +292,7 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   @Override
   public void resetPosition(Angle angle) {
-    leaderEncoder.setPosition(angle.in(Rotations));
+    leaderEncoder.setPosition(angle.in(Rotations) * rotorToMechanismRatio);
   }
 
   @Override
@@ -224,14 +300,33 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
     return followers.length;
   }
 
-  public EncoderIO getAbsoluteEncoder() {
+  /**
+   * Returns the absolute encoder connected to the leader's SPARK MAX as an EncoderIO object to plug
+   * into the constructor of a mechanism.
+   *
+   * @param sensorToMechanismRatio The ratio of encoder rotations to mechanism rotations. For
+   *     example, if the encoder sits behind a 3:1 gear reduction, this value should be 3.0.
+   */
+  public EncoderIO getAbsoluteEncoder(double sensorToMechanismRatio) {
+    if (!Double.isFinite(sensorToMechanismRatio) || sensorToMechanismRatio <= 0) {
+      throw new IllegalArgumentException(
+          "sensorToMechanismRatio must be finite and positive: " + sensorToMechanismRatio);
+    }
     AbsoluteEncoder encoder = leader.getAbsoluteEncoder();
     return inputs -> {
       var position = encoder.getPosition();
       inputs.connected = position.isValid();
       if (inputs.connected) {
-        inputs.absolutePosition = Rotations.of(position.get());
+        inputs.absolutePosition = Rotations.of(position.get() / sensorToMechanismRatio);
       }
     };
+  }
+
+  /**
+   * Returns the absolute encoder connected to the leader's SPARK MAX as an EncoderIO object to plug
+   * into the constructor of a mechanism.
+   */
+  public EncoderIO getAbsoluteEncoder() {
+    return getAbsoluteEncoder(1.0);
   }
 }
