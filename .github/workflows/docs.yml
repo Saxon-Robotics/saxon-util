@@ -28,7 +28,7 @@ jobs:
           cache: npm
           cache-dependency-path: docs/package-lock.json
       - name: Generate Javadoc
-        run: bash ./gradlew docsApi -x spotlessApply
+        run: bash ./gradlew docsApi -x spotlessApply --init-script .github/gradle/central-mirror.gradle
       - name: Build site
         working-directory: docs
         run: |
