@@ -142,6 +142,7 @@ import com.revrobotics.spark.config.SparkMaxConfig;
 public final class GripperConstants {
   public static final double RPS = 50;
   public static final double VOLTAGE = 7.0;
+  public static final double GEAR_RATIO = 1.0; // Motor rotations per mechanism rotation
 
   public static final double MOI = 0.002; // kg * m^2
 
@@ -163,7 +164,7 @@ public final class GripperConstants {
 </Tabs>
 
 :::note
-The gains above are placeholders. Velocity control will not move a real motor until they are tuned for your mechanism. The simulation uses separate gains, which are set in the next step. The configuration also assumes a 1:1 gear ratio. For other ratios, see the [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios) pages.
+The gains above are placeholders. Velocity control will not move a real motor until they are tuned for your mechanism. The simulation uses separate gains, which are set in the next step. The examples also assume a 1:1 gear ratio. For other ratios, see the [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios) pages.
 :::
 
 ## Step 3: Creating the Subsystem
@@ -281,6 +282,7 @@ public class Gripper extends Subsystem {
                   CANPort.CAN_S0,
                   Constants.CANConstants.GRIPPER_TOP,
                   GripperConstants.MOTOR_CONFIG,
+                  GripperConstants.GEAR_RATIO,
                   new int[] {Constants.CANConstants.GRIPPER_BOTTOM},
                   new boolean[] {false});
 

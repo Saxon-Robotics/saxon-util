@@ -87,14 +87,21 @@ talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
 </TabItem>
 <TabItem value="sparkmax" label="SPARK MAX">
 
-Divide the drum radius by the gear ratio when creating the mechanism.
+Pass the gear ratio when creating the `MotorIOSparkMax`. Use the actual drum radius in `configureMotionConversion`; the motor IO handles the gear ratio.
 
 ```java
+LinearSystemIO io =
+    new MotorIOSparkMax(
+        CANPort.CAN_S0,
+        Constants.CANConstants.ELEVATOR_LEFT,
+        ElevatorConstants.MOTOR_CONFIG,
+        ElevatorConstants.GEAR_RATIO);
+
 LinearSystem elevator =
     new LinearSystem.Builder("Elevator", io)
         .configureMotionConversion(
             ElevatorConstants.NUM_STAGES,
-            ElevatorConstants.DRUM_RADIUS / ElevatorConstants.GEAR_RATIO)
+            ElevatorConstants.DRUM_RADIUS) // Meters
         .build();
 ```
 
@@ -102,7 +109,7 @@ LinearSystem elevator =
 </Tabs>
 
 :::warning
-The elevator simulation does not handle gear ratios in the same way as the TalonFX, which can cause incorrect heights. See [Elevator Limitations](../hardware/simulation.md#elevator-limitations).
+The elevator simulation reports motor rotations rather than drum rotations, regardless of the motor controller, which can cause incorrect heights. See [Elevator Limitations](../hardware/simulation.md#elevator-limitations).
 :::
 
 ## Zeroing the Position

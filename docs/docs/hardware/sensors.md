@@ -13,7 +13,9 @@ The `EncoderIO` interface represents an absolute encoder. The following implemen
 | Implementation | Hardware |
 |---|---|
 | `EncoderIOCANcoder` | CTRE CANcoder |
-| `MotorIOSparkMax.getAbsoluteEncoder()` | Absolute encoder connected to a SPARK MAX |
+| `MotorIOSparkMax.getAbsoluteEncoder(double)` | Absolute encoder connected to a SPARK MAX |
+
+`getAbsoluteEncoder()` assumes the encoder is mounted 1:1 with the mechanism. Use `getAbsoluteEncoder(sensorToMechanismRatio)` if the encoder rotates relative to the mechanism.
 
 Encoders are passed to a `Pivot` or `LinearSystem`, which updates and logs the encoder automatically:
 

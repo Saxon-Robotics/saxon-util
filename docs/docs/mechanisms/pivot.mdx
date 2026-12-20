@@ -67,7 +67,7 @@ The `getPosition()` and `getVelocity()` methods return the same values as WPILib
 
 ## Gear Ratios
 
-Angles are measured at the mechanism or at the motor, depending on the motor controller:
+Angles are measured at the **mechanism**. Set the gear ratio as follows:
 
 <Tabs groupId="motor-controller">
 <TabItem value="talonfx" label="TalonFX" default>
@@ -81,11 +81,15 @@ talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
 </TabItem>
 <TabItem value="sparkmax" label="SPARK MAX">
 
-All angles are measured at the **motor**. Apply the gear ratio when sending requests and reading data.
+Pass the gear ratio when creating the `MotorIOSparkMax`. All angles are then measured at the **mechanism**, and setpoints are converted automatically.
 
 ```java
-pivot.runPosition(Degrees.of(70).times(gearRatio));
-double armPositionDeg = pivot.getPositionDeg() / gearRatio;
+PivotIO io =
+    new MotorIOSparkMax(
+        CANPort.CAN_S0,
+        Constants.CANConstants.ARM,
+        ArmConstants.PIVOT_CONFIG,
+        ArmConstants.GEAR_RATIO);
 ```
 
 </TabItem>
@@ -110,11 +114,11 @@ pivot.resetPosition(pivot.getAbsolutePosition(true));
 </TabItem>
 <TabItem value="sparkmax" label="SPARK MAX">
 
-Reset the position at the end of the subsystem's constructor. The gear ratio must be applied because the position is measured at the motor:
+Reset the position at the end of the subsystem's constructor. The gear ratio is applied automatically:
 
 ```java
 // Read the encoder and reset the position of the motor
-pivot.resetPosition(pivot.getAbsolutePosition(true).times(gearRatio));
+pivot.resetPosition(pivot.getAbsolutePosition(true));
 ```
 
 </TabItem>
@@ -123,7 +127,7 @@ pivot.resetPosition(pivot.getAbsolutePosition(true).times(gearRatio));
 Passing `true` to `getAbsolutePosition` reads the encoder immediately. This is required in the constructor because `periodic()` has not been called yet.
 
 :::note
-These examples assume that the absolute encoder is mounted 1:1 with the mechanism.
+These examples assume that the absolute encoder is mounted 1:1 with the mechanism. For a SPARK MAX, pass the encoder-to-mechanism ratio to `getAbsoluteEncoder(sensorToMechanismRatio)` if the encoder is geared relative to the mechanism.
 :::
 
 ## Visualizing the Pivot

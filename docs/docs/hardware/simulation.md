@@ -86,7 +86,7 @@ The simulation includes gravity. The motion profile is optional. Feedforward can
 
 The elevator simulation has several limitations in the current version:
 
-- **Gear ratio:** The simulation reports the angle of the _motor_ rather than the drum. To correct the height, divide the drum radius by the gear ratio in `configureMotionConversion` when running in simulation.
+- **Gear ratio:** The simulation reports the angle of the _motor_ rather than the drum, even though the hardware motor IO applies the gear ratio. To correct the height, divide the drum radius by the gear ratio in `configureMotionConversion` when running in simulation.
 - **Multiple stages:** The elevator is always simulated with a single stage. To correct the height, multiply the drum radius by the number of stages in `LinearMechanismConstraints`, as shown above.
 - **Velocity control:** The `runVelocity` method has no effect.
 
