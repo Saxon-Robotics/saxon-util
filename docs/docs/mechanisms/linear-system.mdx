@@ -108,10 +108,6 @@ LinearSystem elevator =
 </TabItem>
 </Tabs>
 
-:::warning
-The elevator simulation reports motor rotations rather than drum rotations, regardless of the motor controller, which can cause incorrect heights. See [Elevator Limitations](../hardware/simulation.md#elevator-limitations).
-:::
-
 ## Zeroing the Position
 
 The position is set to zero when the robot code starts. Use `resetPosition` to set it again, such as when the elevator reaches a limit switch:
@@ -166,7 +162,7 @@ public final class ElevatorConstants {
   public static final double MAX_HEIGHT_METERS = Units.inchesToMeters(45);
 
   // Only used in simulation
-  public static final double SIM_KP = 2.0; // Volts per motor rotation
+  public static final double SIM_KP = 18.0; // Volts per drum rotation
 
   // Motion profile, measured at the drum
   public static final double MAX_VELOCITY = 8; // Rotations per second
@@ -278,29 +274,23 @@ public class Elevator extends Subsystem {
                       new MotorIO.LinearMechanismConstraints(
                           ElevatorConstants.GEAR_RATIO,
                           ElevatorConstants.CARRIAGE_MASS,
-                          // The simulation has one stage, so include the number of stages here
-                          ElevatorConstants.DRUM_RADIUS * ElevatorConstants.NUM_STAGES,
+                          ElevatorConstants.DRUM_RADIUS,
+                          ElevatorConstants.NUM_STAGES,
                           ElevatorConstants.MIN_HEIGHT_METERS,
                           ElevatorConstants.MAX_HEIGHT_METERS),
                       ElevatorConstants.SIM_KP,
                       0,
                       1)
                   .withProfiledPID(
-                      ElevatorConstants.MAX_VELOCITY * ElevatorConstants.GEAR_RATIO,
-                      ElevatorConstants.MAX_ACCELERATION * ElevatorConstants.GEAR_RATIO);
+                      ElevatorConstants.MAX_VELOCITY, ElevatorConstants.MAX_ACCELERATION);
           case REPLAY -> new LinearSystemIO() {};
         };
-
-    // The simulation reports motor rotations, so include the gear ratio
-    double drumRadius =
-        Constants.currentMode == Constants.Mode.SIM
-            ? ElevatorConstants.DRUM_RADIUS / ElevatorConstants.GEAR_RATIO
-            : ElevatorConstants.DRUM_RADIUS;
 
     elevator =
         new LinearSystem.Builder("Elevator", io)
             .setBrakeMode(() -> !coastOverride)
-            .configureMotionConversion(ElevatorConstants.NUM_STAGES, drumRadius)
+            .configureMotionConversion(
+                ElevatorConstants.NUM_STAGES, ElevatorConstants.DRUM_RADIUS)
             .enableVisualization()
             .build();
   }
@@ -413,7 +403,3 @@ operatorController.dpadRight().onTrue(elevator.goTo(ElevatorConstants.Setpoint.L
 operatorController.leftBumper().onTrue(elevator.homingSequence());
 operatorController.menu().whileTrue(elevator.release());
 ```
-
-:::note
-The `manualControl` command has no effect in simulation, because the elevator simulation does not support velocity control.
-:::

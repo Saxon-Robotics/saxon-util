@@ -53,7 +53,7 @@ The gear ratio is handled by the motor IO. TalonFX motors read it from the `Feed
 
 For a SPARK MAX, also check the ratio passed to `getAbsoluteEncoder` and `withFeedbackToMechanismRatio` if the mechanism uses a geared absolute encoder.
 
-If the elevator height is only incorrect in simulation, see [Elevator Limitations](hardware/simulation.md#elevator-limitations).
+If the elevator height or raw position and velocity are only incorrect in simulation, check that `LinearMechanismConstraints` and `configureMotionConversion` use the same number of stages. See [Elevator Units](hardware/simulation.md#elevator-units).
 
 ## A Simulated Roller Never Reaches Its Setpoint
 

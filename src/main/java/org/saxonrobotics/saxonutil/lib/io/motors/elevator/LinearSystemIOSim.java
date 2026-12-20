@@ -12,15 +12,20 @@ import org.wpilib.math.util.Units;
 import org.wpilib.simulation.ElevatorSim;
 import org.wpilib.units.measure.Angle;
 
+/**
+ * Simulated elevator IO backed by {@link ElevatorSim}. Positions and velocities are in mechanism
+ * (drum) units, matching the hardware motor IOs.
+ */
 public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   private final ElevatorSim sim;
   private ProfiledPIDController profiledPID;
   private ElevatorFeedforward feedforward;
 
-  private final double gearing;
-  private final double drumRadiusMeters;
+  private final double effectiveDrumRadiusMeters;
 
   private double targetPositionRot = 0.0;
+  private double targetVelocityRPS = 0.0;
+  private boolean velocityControl = false;
   private double lastSetpointVelocityRPS = 0.0;
 
   public LinearSystemIOSim(
@@ -31,15 +36,14 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
       int numFollowers) {
     super(kP, kD, numFollowers);
 
-    this.gearing = constraints.reduction();
-    this.drumRadiusMeters = constraints.drumRadiusMeters();
+    this.effectiveDrumRadiusMeters = constraints.drumRadiusMeters() * constraints.numStages();
 
     this.sim =
         new ElevatorSim(
             gearbox,
-            gearing,
+            constraints.reduction(),
             constraints.carriageMassKg(),
-            drumRadiusMeters,
+            effectiveDrumRadiusMeters,
             constraints.minHeightMeters(),
             constraints.maxHeightMeters(),
             true,
@@ -49,8 +53,8 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   /**
    * Set up the simulation to use profiled trapezoidal PID instead of standard PID.
    *
-   * @param maxVelocity Max velocity of the elevator, in motor rotations per second.
-   * @param maxAcceleration Max acceleration of the elevator, in motor rotations per second squared.
+   * @param maxVelocity Max velocity of the drum, in mechanism rotations per second.
+   * @param maxAcceleration Max acceleration of the drum, in mechanism rotations per second squared.
    * @return The modified {@link LinearSystemIOSim} object for method chaining.
    */
   public LinearSystemIOSim withProfiledPID(double maxVelocity, double maxAcceleration) {
@@ -76,23 +80,35 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   @Override
   public void updateInputs(LinearSystemIOInputs inputs) {
     if (isClosedLoop) {
-      double currentMotorRot = Units.radiansToRotations(carriageMetersToRad(sim.getPosition()));
-      double pidOutput;
-      double currentVelocityMPS = 0.0;
-      double nextVelocityMPS = 0.0;
-
-      if (profiledPID != null) {
-        pidOutput = profiledPID.calculate(currentMotorRot, targetPositionRot);
-        currentVelocityMPS = rotationsToCarriageMeters(lastSetpointVelocityRPS);
-        nextVelocityMPS = rotationsToCarriageMeters(profiledPID.getSetpoint().velocity);
-        lastSetpointVelocityRPS = profiledPID.getSetpoint().velocity;
+      if (velocityControl) {
+        double currentVelocityRot =
+            Units.radiansToRotations(carriageMetersToRad(sim.getVelocity()));
+        double pidOutput = pid.calculate(currentVelocityRot, targetVelocityRPS);
+        double feedforwardVoltage =
+            feedforward != null
+                ? feedforward.calculate(rotationsToCarriageMeters(targetVelocityRPS))
+                : 0.0;
+        appliedVoltage = Math.clamp(pidOutput + feedforwardVoltage, -12, 12);
       } else {
-        pidOutput = pid.calculate(currentMotorRot, targetPositionRot);
-      }
+        double currentPositionRot =
+            Units.radiansToRotations(carriageMetersToRad(sim.getPosition()));
+        double pidOutput;
+        double currentVelocityMPS = 0.0;
+        double nextVelocityMPS = 0.0;
 
-      double feedforwardVoltage =
-          feedforward != null ? feedforward.calculate(currentVelocityMPS, nextVelocityMPS) : 0.0;
-      appliedVoltage = Math.clamp(pidOutput + feedforwardVoltage, -12, 12);
+        if (profiledPID != null) {
+          pidOutput = profiledPID.calculate(currentPositionRot, targetPositionRot);
+          currentVelocityMPS = rotationsToCarriageMeters(lastSetpointVelocityRPS);
+          nextVelocityMPS = rotationsToCarriageMeters(profiledPID.getSetpoint().velocity);
+          lastSetpointVelocityRPS = profiledPID.getSetpoint().velocity;
+        } else {
+          pidOutput = pid.calculate(currentPositionRot, targetPositionRot);
+        }
+
+        double feedforwardVoltage =
+            feedforward != null ? feedforward.calculate(currentVelocityMPS, nextVelocityMPS) : 0.0;
+        appliedVoltage = Math.clamp(pidOutput + feedforwardVoltage, -12, 12);
+      }
     }
     updateMotorInputs(inputs);
 
@@ -105,7 +121,27 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
 
   @Override
   public void setPosition(Angle angle) {
+    if (velocityControl) {
+      double currentPositionRot = Units.radiansToRotations(carriageMetersToRad(sim.getPosition()));
+      double currentVelocityRot = Units.radiansToRotations(carriageMetersToRad(sim.getVelocity()));
+      pid.reset();
+      if (profiledPID != null) {
+        profiledPID.reset(currentPositionRot, currentVelocityRot);
+      }
+      lastSetpointVelocityRPS = currentVelocityRot;
+    }
     this.targetPositionRot = angle.in(Rotations);
+    this.velocityControl = false;
+    isClosedLoop = true;
+  }
+
+  @Override
+  public void setVelocity(double rps) {
+    if (!velocityControl) {
+      pid.reset();
+    }
+    this.targetVelocityRPS = rps;
+    this.velocityControl = true;
     isClosedLoop = true;
   }
 
@@ -114,14 +150,14 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     sim.setState(radsToCarriageMeters(angle.in(Radians)), 0.0);
   }
 
+  /** Convert carriage height in meters to mechanism (drum) radians. */
   private double carriageMetersToRad(double meters) {
-    double drumRotations = meters / drumRadiusMeters;
-    return drumRotations * gearing;
+    return meters / effectiveDrumRadiusMeters;
   }
 
+  /** Convert mechanism (drum) radians to carriage height in meters. */
   private double radsToCarriageMeters(double radians) {
-    double drumRadians = radians / gearing;
-    return drumRadians * drumRadiusMeters;
+    return radians * effectiveDrumRadiusMeters;
   }
 
   private double rotationsToCarriageMeters(double rotations) {

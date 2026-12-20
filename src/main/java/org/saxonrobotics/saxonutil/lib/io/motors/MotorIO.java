@@ -31,8 +31,18 @@ public interface MotorIO {
       double reduction,
       double carriageMassKg,
       double drumRadiusMeters,
+      int numStages,
       double minHeightMeters,
-      double maxHeightMeters) {}
+      double maxHeightMeters) {
+    public LinearMechanismConstraints(
+        double reduction,
+        double carriageMassKg,
+        double drumRadiusMeters,
+        double minHeightMeters,
+        double maxHeightMeters) {
+      this(reduction, carriageMassKg, drumRadiusMeters, 1, minHeightMeters, maxHeightMeters);
+    }
+  }
 
   default void configure(boolean positionControl, boolean velocityControl) {}
 

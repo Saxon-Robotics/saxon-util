@@ -68,26 +68,21 @@ LinearSystemIO io =
             new MotorIO.LinearMechanismConstraints(
                 ElevatorConstants.GEAR_RATIO,
                 ElevatorConstants.CARRIAGE_MASS, // Kilograms
-                ElevatorConstants.DRUM_RADIUS * ElevatorConstants.NUM_STAGES, // Meters
+                ElevatorConstants.DRUM_RADIUS, // Meters
+                ElevatorConstants.NUM_STAGES,
                 ElevatorConstants.MIN_HEIGHT_METERS,
                 ElevatorConstants.MAX_HEIGHT_METERS),
-            ElevatorConstants.SIM_KP, // kP (volts per motor rotation)
+            ElevatorConstants.SIM_KP, // kP (volts per drum rotation)
             0, // kD
             1) // Number of followers
-        // Max velocity (motor rotations/sec) and acceleration (motor rotations/sec^2)
+        // Max velocity (drum rotations/sec) and acceleration (drum rotations/sec^2)
         .withProfiledPID(
-            ElevatorConstants.MAX_VELOCITY * ElevatorConstants.GEAR_RATIO,
-            ElevatorConstants.MAX_ACCELERATION * ElevatorConstants.GEAR_RATIO);
+            ElevatorConstants.MAX_VELOCITY,
+            ElevatorConstants.MAX_ACCELERATION);
 ```
 
 The simulation includes gravity. The motion profile is optional. Feedforward can also be added by calling `withFeedforward` with an `ElevatorFeedforward`, which uses meters per second at the carriage.
 
-### Elevator Limitations
+### Elevator Units
 
-The elevator simulation has several limitations in the current version:
-
-- **Gear ratio:** The simulation reports the angle of the _motor_ rather than the drum, even though the hardware motor IO applies the gear ratio. To correct the height, divide the drum radius by the gear ratio in `configureMotionConversion` when running in simulation.
-- **Multiple stages:** The elevator is always simulated with a single stage. To correct the height, multiply the drum radius by the number of stages in `LinearMechanismConstraints`, as shown above.
-- **Velocity control:** The `runVelocity` method has no effect.
-
-Both corrections are used in the [example elevator subsystem](../mechanisms/linear-system.mdx#example-subsystem).
+`LinearSystemIOSim` reports the angle and velocity of the drum, matching the hardware motor IOs. Pass the number of stages in `LinearMechanismConstraints` so the simulated carriage uses the effective drum radius `drumRadius * numStages`. This should match the number of stages passed to `configureMotionConversion` in the `LinearSystem.Builder`. Velocity control is also supported and uses the same simulated PID gains, interpreted as volts per drum rotation per second.
