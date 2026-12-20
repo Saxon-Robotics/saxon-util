@@ -53,6 +53,8 @@ elevator.stop();
 
 Position and velocity control run on the motor controller. Gains must be set in the configuration of the motor.
 
+In simulation, the gains are passed to the IO implementation instead. Velocity control in simulation also requires a `PIDController` passed to `LinearSystemIOSim`; see [Simulation](../hardware/simulation.md#elevator).
+
 :::warning
 Requesting or reading a height throws an `IllegalStateException` if the motion conversion was not configured in the builder.
 :::
@@ -108,10 +110,6 @@ LinearSystem elevator =
 </TabItem>
 </Tabs>
 
-:::warning
-The elevator simulation reports motor rotations rather than drum rotations, regardless of the motor controller, which can cause incorrect heights. See [Elevator Limitations](../hardware/simulation.md#elevator-limitations).
-:::
-
 ## Zeroing the Position
 
 The position is set to zero when the robot code starts. Use `resetPosition` to set it again, such as when the elevator reaches a limit switch:
@@ -166,7 +164,8 @@ public final class ElevatorConstants {
   public static final double MAX_HEIGHT_METERS = Units.inchesToMeters(45);
 
   // Only used in simulation
-  public static final double SIM_KP = 2.0; // Volts per motor rotation
+  public static final double SIM_KP = 18.0; // Volts per drum rotation
+  public static final double SIM_VELOCITY_KP = 0.5; // Volts per drum rotation per second
 
   // Motion profile, measured at the drum
   public static final double MAX_VELOCITY = 8; // Rotations per second
@@ -244,6 +243,7 @@ import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIOSim;
 import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
 import org.wpilib.command3.Command;
+import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.util.Alert;
@@ -278,29 +278,25 @@ public class Elevator extends Subsystem {
                       new MotorIO.LinearMechanismConstraints(
                           ElevatorConstants.GEAR_RATIO,
                           ElevatorConstants.CARRIAGE_MASS,
-                          // The simulation has one stage, so include the number of stages here
-                          ElevatorConstants.DRUM_RADIUS * ElevatorConstants.NUM_STAGES,
+                          ElevatorConstants.DRUM_RADIUS,
+                          ElevatorConstants.NUM_STAGES,
                           ElevatorConstants.MIN_HEIGHT_METERS,
                           ElevatorConstants.MAX_HEIGHT_METERS),
                       ElevatorConstants.SIM_KP,
                       0,
-                      1)
+                      1,
+                      // Required for manualControl, which uses runVelocity
+                      new PIDController(ElevatorConstants.SIM_VELOCITY_KP, 0, 0))
                   .withProfiledPID(
-                      ElevatorConstants.MAX_VELOCITY * ElevatorConstants.GEAR_RATIO,
-                      ElevatorConstants.MAX_ACCELERATION * ElevatorConstants.GEAR_RATIO);
+                      ElevatorConstants.MAX_VELOCITY, ElevatorConstants.MAX_ACCELERATION);
           case REPLAY -> new LinearSystemIO() {};
         };
-
-    // The simulation reports motor rotations, so include the gear ratio
-    double drumRadius =
-        Constants.currentMode == Constants.Mode.SIM
-            ? ElevatorConstants.DRUM_RADIUS / ElevatorConstants.GEAR_RATIO
-            : ElevatorConstants.DRUM_RADIUS;
 
     elevator =
         new LinearSystem.Builder("Elevator", io)
             .setBrakeMode(() -> !coastOverride)
-            .configureMotionConversion(ElevatorConstants.NUM_STAGES, drumRadius)
+            .configureMotionConversion(
+                ElevatorConstants.NUM_STAGES, ElevatorConstants.DRUM_RADIUS)
             .enableVisualization()
             .build();
   }
@@ -413,7 +409,3 @@ operatorController.dpadRight().onTrue(elevator.goTo(ElevatorConstants.Setpoint.L
 operatorController.leftBumper().onTrue(elevator.homingSequence());
 operatorController.menu().whileTrue(elevator.release());
 ```
-
-:::note
-The `manualControl` command has no effect in simulation, because the elevator simulation does not support velocity control.
-:::

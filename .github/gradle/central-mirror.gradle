@@ -1,0 +1,32 @@
+// Maven Central rate-limits shared GitHub Actions runner IPs with HTTP 429, which breaks
+// dependency resolution in CI. Try the Google-hosted Maven Central mirror first so that Gradle
+// resolves artifacts from there instead of hitting repo.maven.apache.org.
+//
+// Local builds do not use this file; it is only passed to Gradle by the GitHub Actions workflows.
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven {
+            name = 'ciCentralMirror'
+            url = mirrorUrl
+        }
+    }
+}
+
+allprojects {
+    buildscript {
+        repositories {
+            maven {
+                name = 'ciCentralMirror'
+                url = mirrorUrl
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'ciCentralMirror'
+            url = mirrorUrl
+        }
+    }
+}

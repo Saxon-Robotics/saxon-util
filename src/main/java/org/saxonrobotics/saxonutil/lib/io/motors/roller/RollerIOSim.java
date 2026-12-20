@@ -6,6 +6,7 @@ import org.wpilib.math.system.Models;
 import org.wpilib.math.util.Units;
 import org.wpilib.simulation.FlywheelSim;
 
+/** Simulated roller IO backed by {@link FlywheelSim}. */
 public class RollerIOSim extends MotorIOSim implements RollerIO {
   private final FlywheelSim sim;
 

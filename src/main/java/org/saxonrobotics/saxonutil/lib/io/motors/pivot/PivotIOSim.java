@@ -9,6 +9,7 @@ import org.wpilib.math.util.Units;
 import org.wpilib.simulation.SingleJointedArmSim;
 import org.wpilib.units.measure.Angle;
 
+/** Simulated pivot IO backed by {@link SingleJointedArmSim}. */
 public class PivotIOSim extends MotorIOSim implements PivotIO {
   private final SingleJointedArmSim sim;
 
