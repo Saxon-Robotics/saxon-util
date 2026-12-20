@@ -6,6 +6,7 @@ import static org.wpilib.units.Units.*;
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.configs.FeedbackConfigs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.controls.*;
 import com.ctre.phoenix6.hardware.ParentDevice;
@@ -69,6 +70,10 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
       double primarySignalUpdateFreq,
       double secondarySignalUpdateFreq,
       double optimizedSignalUpdateFreq) {
+    if (followerIds.length != followerAlignments.length) {
+      throw new IllegalArgumentException("Every follower motor must have an alignment value!");
+    }
+
     // Instantiate motors
     leader = new TalonFX(id, canbus);
     followers = new TalonFX[followerIds.length];
@@ -100,9 +105,6 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
     ParentDevice.optimizeBusUtilizationForAll(optimizedSignalUpdateFreq, followers);
     tryUntilOk(5, () -> leader.setPosition(0));
     // Set follower behavior
-    if (followers.length != followerAlignments.length) {
-      throw new IllegalArgumentException("Every follower motor must have an alignment value!");
-    }
     for (int i = 0; i < followers.length; i++) {
       followers[i].setControl(new Follower(leader.getDeviceID(), followerAlignments[i]));
     }
@@ -110,15 +112,11 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
     this.customRequests = customRequests;
     // Configure feedback
     if (encoder != null) {
-      tryUntilOk(
-          5,
-          () ->
-              leader
-                  .getConfigurator()
-                  .apply(
-                      config.Feedback.withFeedbackSensorSource(
-                              FeedbackSensorSourceValue.FusedCANcoder)
-                          .withFeedbackRemoteSensorID(encoder.getDeviceID())));
+      FeedbackConfigs encoderConfig =
+          config.Feedback.clone()
+              .withFeedbackSensorSource(FeedbackSensorSourceValue.FusedCANcoder)
+              .withFeedbackRemoteSensorID(encoder.getDeviceID());
+      tryUntilOk(5, () -> leader.getConfigurator().apply(encoderConfig));
     }
   }
 
@@ -193,8 +191,8 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
 
   @Override
   public void updateInputs(RollerIOInputs inputs) {
-    inputs.velocityRPS = velocity.getValueAsDouble();
     updateMotorInputs(inputs);
+    inputs.velocityRPS = velocity.getValueAsDouble();
   }
 
   @Override
@@ -415,6 +413,11 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
       return this;
     }
 
+    /**
+     * Build the motor object. This is the last step in the builder process, and converts the
+     * Builder object into an instance of {@link MotorIOTalonFX}, which can now be used with
+     * mechanism constructors.
+     */
     public MotorIOTalonFX build() {
       int[] followerIds = new int[followers.size()];
       MotorAlignmentValue[] followerAlignments = new MotorAlignmentValue[followers.size()];
