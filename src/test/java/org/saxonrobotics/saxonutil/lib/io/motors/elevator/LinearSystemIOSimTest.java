@@ -104,6 +104,39 @@ class LinearSystemIOSimTest {
   }
 
   @Test
+  void velocityControlIsDisabledWithoutController() {
+    var io =
+        new LinearSystemIOSim(
+            DCMotor.getKrakenX60(2),
+            new MotorIO.LinearMechanismConstraints(9.0, 5.0, 0.02, 2, 0.0, 0.5),
+            0.5,
+            0.0,
+            1);
+    var inputs = new LinearSystemIO.LinearSystemIOInputs();
+    io.setVelocity(5.0);
+    for (int i = 0; i < 50; i++) io.updateInputs(inputs);
+    assertEquals(0.0, inputs.positionRad, 1e-6);
+    assertEquals(0.0, inputs.velocityRadPerSec, 1e-6);
+  }
+
+  @Test
+  void positionControlWithoutProfile() {
+    var io =
+        new LinearSystemIOSim(
+            DCMotor.getKrakenX60(2),
+            new MotorIO.LinearMechanismConstraints(9.0, 5.0, 0.02, 2, 0.0, 0.5),
+            50.0,
+            0.0,
+            1);
+    var inputs = new LinearSystemIO.LinearSystemIOInputs();
+    // 1 rotation = 2 pi drum radians, which is below the 0.5 m (12.5 rad) upper limit.
+    io.setPosition(Rotations.of(1.0));
+    for (int i = 0; i < 200; i++) io.updateInputs(inputs);
+    assertEquals(2 * Math.PI, inputs.positionRad, 0.2);
+    assertEquals(0.0, inputs.velocityRadPerSec, 0.1);
+  }
+
+  @Test
   void rejectsInvalidConstraints() {
     assertThrows(
         IllegalArgumentException.class,
