@@ -1,6 +1,8 @@
 package org.saxonrobotics.saxonutil.lib.io.hid;
 
 import java.util.*;
+import java.util.function.Consumer;
+import lombok.Setter;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.button.CommandGamepad;
 import org.wpilib.command3.button.CommandGenericHID;
@@ -33,9 +35,23 @@ public final class RumbleUtil {
   private static final PriorityQueue<RumbleRequest> driverRumble = new PriorityQueue<>();
   private static final PriorityQueue<RumbleRequest> operatorRumble = new PriorityQueue<>();
 
+  /**
+   * Callback to log the full queue of driver rumble requests. Recommended logging location:
+   * 'RumbleUtil/DriverRumble/Queue'
+   */
+  @Setter private static Consumer<RumbleRequest[]> driverLoggingCallback;
+
+  /**
+   * Callback to log the full queue of operator rumble requests. Recommended logging location:
+   * 'RumbleUtil/OperatorRumble/Queue'
+   */
+  @Setter private static Consumer<RumbleRequest[]> operatorLoggingCallback;
+
   public static void setControllers(CommandGenericHID driver, CommandGenericHID operator) {
     driverController = driver;
     operatorController = operator;
+    updateDriverRumble();
+    updateOperatorRumble();
   }
 
   public static void setControllers(CommandGamepad driver, CommandGamepad operator) {
@@ -83,8 +99,13 @@ public final class RumbleUtil {
   /** Update driver controller rumbles based on current queue head */
   private static void updateDriverRumble() {
     if (driverController == null) return;
-    Logger.recordOutput("XboxController/DriverRumble", driverRumble.toArray(new RumbleRequest[0]));
+    if (driverLoggingCallback != null) {
+      RumbleRequest[] queueAsArray = driverRumble.toArray(new RumbleRequest[0]);
+      Arrays.sort(queueAsArray);
+      driverLoggingCallback.accept(queueAsArray);
+    }
     RumbleRequest active = driverRumble.peek();
+    Logger.recordOutput("RumbleUtil/DriverRumble/Active", active);
     if (active != null) {
       if (active.isTriggerRumble) {
         driverController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, active.left);
@@ -108,9 +129,13 @@ public final class RumbleUtil {
   /** Update operator controller rumbles based on current queue head */
   private static void updateOperatorRumble() {
     if (operatorController == null) return;
-    Logger.recordOutput(
-        "XboxController/OperatorRumble", operatorRumble.toArray(new RumbleRequest[0]));
+    if (operatorLoggingCallback != null) {
+      RumbleRequest[] queueAsArray = operatorRumble.toArray(new RumbleRequest[0]);
+      Arrays.sort(queueAsArray);
+      operatorLoggingCallback.accept(queueAsArray);
+    }
     RumbleRequest active = operatorRumble.peek();
+    Logger.recordOutput("RumbleUtil/OperatorRumble/Active", active);
     if (active != null) {
       if (active.isTriggerRumble) {
         operatorController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, active.left);
