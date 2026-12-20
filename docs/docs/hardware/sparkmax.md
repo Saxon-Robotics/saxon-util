@@ -8,13 +8,18 @@ The `MotorIOSparkMax` class controls brushless motors connected to a SPARK MAX, 
 
 ## Creating the IO Object
 
-Provide the CAN port, the CAN ID of the motor, and a configuration:
+Provide the CAN port, the CAN ID of the motor, a configuration, and the gear ratio:
 
 ```java
 RollerIO io =
     new MotorIOSparkMax(
-        CANPort.CAN_S0, Constants.CANConstants.GRIPPER_TOP, GripperConstants.MOTOR_CONFIG);
+        CANPort.CAN_S0,
+        Constants.CANConstants.GRIPPER_TOP,
+        GripperConstants.MOTOR_CONFIG,
+        GripperConstants.GEAR_RATIO);
 ```
+
+The gear ratio is the number of motor rotations per rotation of the mechanism. For example, use `3.0` behind a 3:1 reduction, or `1.0` when the mechanism is driven directly. The IO object applies the gear ratio, so mechanism code always uses mechanism units. See [Gear Ratios](#gear-ratios).
 
 ## Configuring the Motor
 
@@ -36,7 +41,7 @@ public static final SparkBaseConfig MOTOR_CONFIG =
 
 ## Adding Followers
 
-Motors that power the same mechanism can be added as followers. Provide an array of CAN IDs, followed by an array indicating whether each follower is inverted relative to the leader:
+Motors that power the same mechanism can be added as followers. Provide the CAN IDs and an array indicating whether each follower is inverted relative to the leader, after the configuration and gear ratio:
 
 ```java
 LinearSystemIO io =
@@ -44,44 +49,36 @@ LinearSystemIO io =
         CANPort.CAN_S0,
         Constants.CANConstants.ELEVATOR_LEFT,
         ElevatorConstants.MOTOR_CONFIG,
+        ElevatorConstants.GEAR_RATIO,
         new int[] {Constants.CANConstants.ELEVATOR_RIGHT}, // Follower IDs
         new boolean[] {true}); // Follower inversions
 ```
 
-:::warning
-The configuration object is modified when followers are used. Create a separate configuration for each mechanism.
-:::
+Each follower receives a copy of the leader's configuration with its follower settings applied. The two arrays must have the same length.
 
 ## Gear Ratios
 
-All positions and velocities are measured at the **motor**, not the mechanism. The current version of REVLib (2027.0.0-alpha-9) does not include conversion factors, so the gear ratio must be applied in your code.
-
-For a `Roller` or `Pivot`, multiply each setpoint by the gear ratio and divide each measurement by it:
+The `MotorIOSparkMax` constructor takes the gear ratio as the number of motor rotations per rotation of the mechanism. Positions and velocities read from a mechanism (`Roller`, `Pivot`, or `LinearSystem`) are measured at the **mechanism**, and setpoints are converted automatically. No gear ratio math is needed in robot code:
 
 ```java
-// Roller
-roller.runVelocity(GripperConstants.RPS * gearRatio);
-double rollerVelocity = roller.getVelocityRPS() / gearRatio;
+// Roller: request and read mechanism rotations per second
+roller.runVelocity(GripperConstants.RPS);
+double rollerVelocity = roller.getVelocityRPS();
 
-// Pivot
-pivot.runPosition(Degrees.of(70).times(gearRatio));
-double armPositionDeg = pivot.getPositionDeg() / gearRatio;
-```
+// Pivot: request and read mechanism angle
+pivot.runPosition(Degrees.of(70));
+double armPositionDeg = pivot.getPositionDeg();
 
-For a `LinearSystem`, divide the drum radius by the gear ratio. No other changes are required.
-
-```java
+// LinearSystem: use the actual drum radius
 LinearSystem elevator =
-    new LinearSystem.Builder("Elevator", io)
+    new LinearSystem.Builder("Elevator", elevatorIO)
         .configureMotionConversion(
             ElevatorConstants.NUM_STAGES,
-            ElevatorConstants.DRUM_RADIUS / ElevatorConstants.GEAR_RATIO)
+            ElevatorConstants.DRUM_RADIUS) // Meters
         .build();
 ```
 
-:::note
-Logged positions and velocities are also measured at the motor. This affects the 3D visualization of a `Pivot`.
-:::
+When the primary encoder (or no sensor) is used for closed-loop feedback, setpoints are converted using the same gear ratio. When an external encoder such as the SPARK MAX absolute encoder is selected as the feedback sensor, `MotorIOSparkMax` assumes the encoder is mounted 1:1 with the mechanism. See [Closed-Loop Feedback](#closed-loop-feedback) for geared encoders.
 
 ## MAXMotion
 
@@ -90,7 +87,10 @@ Position control uses the `kPosition` control type by default. To use a MAXMotio
 ```java
 PivotIO io =
     new MotorIOSparkMax(
-            CANPort.CAN_S0, Constants.CANConstants.ARM, ArmConstants.PIVOT_CONFIG)
+            CANPort.CAN_S0,
+            Constants.CANConstants.ARM,
+            ArmConstants.PIVOT_CONFIG,
+            ArmConstants.GEAR_RATIO)
         .withPositionControlType(SparkLowLevel.ControlType.kMAXMotionPositionControl);
 ```
 
@@ -103,9 +103,14 @@ An absolute encoder connected to the data port of the SPARK MAX can be accessed 
 ```java
 MotorIOSparkMax io =
     new MotorIOSparkMax(
-        CANPort.CAN_S0, Constants.CANConstants.ARM, ArmConstants.PIVOT_CONFIG);
+        CANPort.CAN_S0,
+        Constants.CANConstants.ARM,
+        ArmConstants.PIVOT_CONFIG,
+        ArmConstants.GEAR_RATIO);
 Pivot pivot = new Pivot("Arm", io, io.getAbsoluteEncoder());
 ```
+
+`getAbsoluteEncoder()` assumes the encoder is mounted 1:1 with the mechanism. If the encoder rotates relative to the mechanism, pass the ratio of encoder rotations to mechanism rotations to `getAbsoluteEncoder(sensorToMechanismRatio)`. For example, use `io.getAbsoluteEncoder(3.0)` if the encoder spins three times for every rotation of the mechanism.
 
 The position of the encoder is returned by `pivot.getAbsolutePosition()`. There are two ways to use it.
 
@@ -114,8 +119,10 @@ The position of the encoder is returned by `pivot.getAbsolutePosition()`. There 
 The absolute encoder can be used to set the starting position of the motor. Add the following line to the end of the subsystem's constructor:
 
 ```java
-pivot.resetPosition(pivot.getAbsolutePosition(true).times(gearRatio));
+pivot.resetPosition(pivot.getAbsolutePosition(true));
 ```
+
+`resetPosition` takes a mechanism angle and converts it to motor rotations using the configured gear ratio.
 
 ### Closed-Loop Feedback
 
@@ -131,10 +138,22 @@ public static final SparkBaseConfig PIVOT_CONFIG =
                 .feedbackSensor(FeedbackSensor.kAbsoluteEncoder));
 ```
 
-Setpoints are then measured at the absolute encoder. If it is mounted 1:1 with the mechanism, do **not** multiply setpoints by the gear ratio.
+Setpoints are then measured at the absolute encoder. By default, the encoder is assumed to be mounted 1:1 with the mechanism, so setpoints are not scaled. If the encoder rotates relative to the mechanism, use `withFeedbackToMechanismRatio` with the ratio of encoder rotations to mechanism rotations:
+
+```java
+PivotIO io =
+    new MotorIOSparkMax(
+            CANPort.CAN_S0,
+            Constants.CANConstants.ARM,
+            ArmConstants.PIVOT_CONFIG,
+            ArmConstants.GEAR_RATIO)
+        .withFeedbackToMechanismRatio(ArmConstants.ENCODER_TO_MECHANISM_RATIO);
+```
+
+If the absolute encoder is also passed to the mechanism using `getAbsoluteEncoder(sensorToMechanismRatio)`, pass the same ratio.
 
 :::warning
-The `getPosition()` method always returns the position of the motor's built-in encoder, regardless of the feedback sensor. Use `getAbsolutePosition()` when checking whether the pivot has reached its setpoint.
+The `getPosition()` method is calculated from the motor's built-in encoder, regardless of the feedback sensor. Use `getAbsolutePosition()` when checking whether the pivot has reached its setpoint.
 :::
 
 ## Custom Control Requests
@@ -144,7 +163,10 @@ Custom control requests and callbacks can be added to run code using the `SparkM
 ```java
 RollerIO io =
     new MotorIOSparkMax(
-            CANPort.CAN_S0, Constants.CANConstants.GRIPPER_TOP, GripperConstants.MOTOR_CONFIG)
+            CANPort.CAN_S0,
+            Constants.CANConstants.GRIPPER_TOP,
+            GripperConstants.MOTOR_CONFIG,
+            GripperConstants.GEAR_RATIO)
         .addControlRequest((motor, output) -> motor.setThrottle(output)) // Index 0
         .addCallback(motor -> motor.clearFaults()); // Index 1
 Roller roller = new Roller("Gripper", io);
@@ -159,5 +181,5 @@ roller.getIO().runCallback(1);
 Requests and callbacks share the same set of indices, which are numbered from zero in the order that they are added.
 
 :::danger
-Custom requests bypass [over-temperature protection](../mechanisms/common.md#over-temperature-protection) and do not update the logged control mode.
+Custom requests bypass [over-temperature protection](../mechanisms/common.md#over-temperature-protection), do not update the logged control mode, and do not apply gear ratios to their output.
 :::

@@ -49,7 +49,9 @@ When a motor exceeds 75°C, it is stopped and all requests are ignored until it 
 
 ## Positions or Velocities Are Off by the Gear Ratio
 
-The gear ratio is handled differently by each motor controller. TalonFX motors use the ratio from their configuration, while SPARK MAX motors always report _motor_ rotations. See the gear ratio sections for [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios).
+The gear ratio is handled by the motor IO. TalonFX motors read it from the `Feedback` configuration, while `MotorIOSparkMax` takes it as a constructor argument. In both cases, the ratio is the number of motor rotations per mechanism rotation. See the gear ratio sections for [TalonFX](hardware/talonfx.md#gear-ratios) and [SPARK MAX](hardware/sparkmax.md#gear-ratios).
+
+For a SPARK MAX, also check the ratio passed to `getAbsoluteEncoder` and `withFeedbackToMechanismRatio` if the mechanism uses a geared absolute encoder.
 
 If the elevator height is only incorrect in simulation, see [Elevator Limitations](hardware/simulation.md#elevator-limitations).
 
@@ -60,7 +62,3 @@ The roller simulation does not include feedforward, so it settles below the requ
 ## A Pivot Does Not Coast When Disabled
 
 By default, a `Pivot` selects brake or coast mode when `stop()` is called. Call `stop()` in the `disable()` method of the subsystem to release the pivot when the robot is disabled, and in the `enable()` method to return to brake mode. See [Neutral Mode](mechanisms/common.md#neutral-mode).
-
-## A SPARK MAX Follows the Wrong Motor
-
-The `MotorIOSparkMax` constructor modifies the configuration object when followers are used. Create a separate configuration for each mechanism rather than sharing one.

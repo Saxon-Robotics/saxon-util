@@ -60,7 +60,20 @@ For the driver controller, use `requestDriverRumble` and `stopDriverRumble`.
 Requests with the same values are treated as the same request. If two requests have identical values, stopping one will also stop the other. Use a different priority for each request.
 :::
 
-Active requests are logged to `XboxController/DriverRumble` and `XboxController/OperatorRumble`.
+### Logging Rumble Requests
+
+Active requests are logged to `RumbleUtil/DriverRumble/Active` and `RumbleUtil/OperatorRumble/Active`.
+
+To log the full queue of requests, set a callback for the driver and/or operator controller:
+
+```java
+RumbleUtil.setDriverLoggingCallback(
+    queue -> Logger.recordOutput("RumbleUtil/DriverRumble/Queue", queue));
+    RumbleUtil.setOperatorLoggingCallback(
+    queue -> Logger.recordOutput("RumbleUtil/OperatorRumble/Queue", queue));
+```
+
+Once controllers have been set, the callback is called whenever the queue changes or the controllers are updated. It receives the active requests sorted from highest to lowest priority. The `RumbleRequest` class is a record, so AdvantageKit can log the array directly. The callbacks are optional; without them, the active requests are still logged.
 
 ## Guitar Hero Controller
 
@@ -93,8 +106,32 @@ guitarHeroController.red().and(downStrumBar).whileTrue(gripperEject);
 ```
 
 :::note
-The strum bar is neutral by default. A command that uses `neutralStrumBar` also starts when the strum bar is released while a fret is still held.
+The strum bar is neutral by default. A trigger such as `green().and(neutralStrumBar)` also becomes true when the strum bar is released while the green fret is still held, which can start a command when the operator did not press the fret again.
 :::
+
+To avoid this, check `neutralStrumBar` inside a command wrapper so it is only checked when the fret trigger fires:
+
+```java
+// Avoid firing a command when the strum bar is released while a fret is still held
+UnaryOperator<Command> neutralOnly =
+    command ->
+        Command.noRequirements(
+                co -> {
+                  if (neutralStrumBar.getAsBoolean()) {
+                    co.fork(command);
+                  }
+                })
+            .named("Neutral Only Command");
+
+// Main elevator controls
+guitarHeroController.green().whileTrue(neutralOnly.apply(groundIntake));
+guitarHeroController.red().onTrue(neutralOnly.apply(rampElevator));
+guitarHeroController.yellow().onTrue(neutralOnly.apply(l1Elevator));
+guitarHeroController.blue().onTrue(neutralOnly.apply(l2Elevator));
+guitarHeroController.orange().onTrue(neutralOnly.apply(l3Elevator));
+```
+
+Releasing the strum bar while a fret is still held does not re-trigger the fret, so the wrapper does not run again. Commands combined with `upStrumBar` or `downStrumBar` do not need this wrapper because those states are not active by default.
 
 | Input | Methods | Notes |
 |---|---|---|

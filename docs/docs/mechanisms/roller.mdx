@@ -52,7 +52,7 @@ The `getVelocity()` method returns the same value as an `AngularVelocity`.
 
 ## Gear Ratios
 
-Velocities are measured at the roller or at the motor, depending on the motor controller:
+Velocities are measured at the **roller**. Set the gear ratio as follows:
 
 <Tabs groupId="motor-controller">
 <TabItem value="talonfx" label="TalonFX" default>
@@ -66,11 +66,15 @@ talonConfig.Feedback.SensorToMechanismRatio = gearRatio;
 </TabItem>
 <TabItem value="sparkmax" label="SPARK MAX">
 
-All velocities are measured at the **motor**. Apply the gear ratio when sending requests and reading data.
+Pass the gear ratio when creating the `MotorIOSparkMax`. All velocities are then measured at the **roller**, and setpoints are converted automatically.
 
 ```java
-roller.runVelocity(GripperConstants.RPS * gearRatio);
-double rollerVelocity = roller.getVelocityRPS() / gearRatio;
+RollerIO io =
+    new MotorIOSparkMax(
+        CANPort.CAN_S0,
+        Constants.CANConstants.GRIPPER_TOP,
+        GripperConstants.MOTOR_CONFIG,
+        GripperConstants.GEAR_RATIO);
 ```
 
 </TabItem>
