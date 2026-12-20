@@ -5,6 +5,7 @@ import static org.wpilib.units.Units.Rotations;
 
 import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOSim;
 import org.wpilib.math.controller.ElevatorFeedforward;
+import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.controller.ProfiledPIDController;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.trajectory.TrapezoidProfile;
@@ -17,6 +18,7 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   private final ElevatorSim sim;
   private ProfiledPIDController profiledPID;
   private ElevatorFeedforward feedforward;
+  private final PIDController velocityController;
 
   private final double effectiveDrumRadiusMeters;
 
@@ -30,11 +32,10 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
       LinearMechanismConstraints constraints,
       double kP,
       double kD,
-      int numFollowers) {
+      int numFollowers,
+      PIDController velocityController) {
     super(kP, kD, numFollowers);
-
     this.effectiveDrumRadiusMeters = constraints.drumRadiusMeters() * constraints.numStages();
-
     this.sim =
         new ElevatorSim(
             gearbox,
@@ -45,6 +46,16 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
             constraints.maxHeightMeters(),
             true,
             0.0);
+    this.velocityController = velocityController;
+  }
+
+  public LinearSystemIOSim(
+      DCMotor gearbox,
+      LinearMechanismConstraints constraints,
+      double kP,
+      double kD,
+      int numFollowers) {
+    this(gearbox, constraints, kP, kD, numFollowers, null);
   }
 
   /**
@@ -80,7 +91,7 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
       if (velocityControl) {
         double currentVelocityRot =
             Units.radiansToRotations(carriageMetersToRad(sim.getVelocity()));
-        double pidOutput = pid.calculate(currentVelocityRot, targetVelocityRPS);
+        double pidOutput = velocityController.calculate(currentVelocityRot, targetVelocityRPS);
         double feedforwardVoltage =
             feedforward != null
                 ? feedforward.calculate(rotationsToCarriageMeters(targetVelocityRPS))
@@ -134,6 +145,7 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
 
   @Override
   public void setVelocity(double rps) {
+    if (velocityController == null) return;
     if (!isClosedLoop || !velocityControl) {
       pid.reset();
     }

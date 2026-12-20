@@ -53,6 +53,8 @@ elevator.stop();
 
 Position and velocity control run on the motor controller. Gains must be set in the configuration of the motor.
 
+In simulation, the gains are passed to the IO implementation instead. Velocity control in simulation also requires a `PIDController` passed to `LinearSystemIOSim`; see [Simulation](../hardware/simulation.md#elevator).
+
 :::warning
 Requesting or reading a height throws an `IllegalStateException` if the motion conversion was not configured in the builder.
 :::
@@ -163,6 +165,7 @@ public final class ElevatorConstants {
 
   // Only used in simulation
   public static final double SIM_KP = 18.0; // Volts per drum rotation
+  public static final double SIM_VELOCITY_KP = 0.5; // Volts per drum rotation per second
 
   // Motion profile, measured at the drum
   public static final double MAX_VELOCITY = 8; // Rotations per second
@@ -240,6 +243,7 @@ import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIOSim;
 import org.saxonrobotics.saxonutil.lib.subsystems.Subsystem;
 import org.wpilib.command3.Command;
+import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.util.Alert;
@@ -280,7 +284,9 @@ public class Elevator extends Subsystem {
                           ElevatorConstants.MAX_HEIGHT_METERS),
                       ElevatorConstants.SIM_KP,
                       0,
-                      1)
+                      1,
+                      // Required for manualControl, which uses runVelocity
+                      new PIDController(ElevatorConstants.SIM_VELOCITY_KP, 0, 0))
                   .withProfiledPID(
                       ElevatorConstants.MAX_VELOCITY, ElevatorConstants.MAX_ACCELERATION);
           case REPLAY -> new LinearSystemIO() {};

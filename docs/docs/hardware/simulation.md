@@ -74,7 +74,11 @@ LinearSystemIO io =
                 ElevatorConstants.MAX_HEIGHT_METERS),
             ElevatorConstants.SIM_KP, // kP (volts per drum rotation)
             0, // kD
-            1) // Number of followers
+            1, // Number of followers
+            new PIDController(
+                ElevatorConstants.SIM_VELOCITY_KP,
+                0,
+                0)) // Velocity controller (optional, see below)
         // Max velocity (drum rotations/sec) and acceleration (drum rotations/sec^2)
         .withProfiledPID(
             ElevatorConstants.MAX_VELOCITY,
@@ -83,6 +87,28 @@ LinearSystemIO io =
 
 The simulation includes gravity. The motion profile is optional. Feedforward can also be added by calling `withFeedforward` with an `ElevatorFeedforward`, which uses meters per second at the carriage.
 
+The velocity controller is also optional. It is only needed to test velocity control, and the constructor without it leaves velocity control disabled. See [Velocity Control](#velocity-control).
+
 ### Elevator Units
 
-`LinearSystemIOSim` reports the angle and velocity of the drum, matching the hardware motor IOs. Pass the number of stages in `LinearMechanismConstraints` so the simulated carriage uses the effective drum radius `drumRadius * numStages`. This should match the number of stages passed to `configureMotionConversion` in the `LinearSystem.Builder`. Velocity control is also supported and uses the same simulated PID gains, interpreted as volts per drum rotation per second.
+`LinearSystemIOSim` reports the angle and velocity of the drum, matching the hardware motor IOs. Pass the number of stages in `LinearMechanismConstraints` so the simulated carriage uses the effective drum radius `drumRadius * numStages`. This should match the number of stages passed to `configureMotionConversion` in the `LinearSystem.Builder`.
+
+### Velocity Control
+
+The position gains are not reused for velocity. To call `runVelocity` on the simulated elevator, such as for manual control from a joystick, pass a `PIDController` as the last argument of the constructor:
+
+```java
+new LinearSystemIOSim(
+    DCMotor.getKrakenX60(2),
+    constraints,
+    ElevatorConstants.SIM_KP,
+    0,
+    1,
+    new PIDController(0.5, 0, 0)) // Volts per drum rotation per second
+```
+
+The controller measures the error in drum rotations per second and outputs volts, so its gains are separate from `SIM_KP` and must be tuned for the mechanism. Feedforward added with `withFeedforward` is also applied during velocity control, which reduces the steady state error.
+
+:::warning
+If the constructor without a `PIDController` is used, `setVelocity` does nothing. `runVelocity` will not move the simulated elevator, even though the same code works on the real robot.
+:::

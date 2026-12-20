@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.saxonrobotics.saxonutil.lib.io.motors.MotorIO;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.controller.ElevatorFeedforward;
+import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.util.Units;
 
@@ -65,7 +66,8 @@ class LinearSystemIOSimTest {
                     gearing, mass, drumRadius, (int) stages, 0.0, 1.0),
                 0.5,
                 0.0,
-                1)
+                1,
+                new PIDController(0.5, 0.0, 0.0))
             .withFeedforward(new ElevatorFeedforward(0.0, kg, kv, 0.0));
     var inputs = new LinearSystemIO.LinearSystemIOInputs();
     io.setVelocity(0.5);
