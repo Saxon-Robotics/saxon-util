@@ -69,7 +69,7 @@ To log the full queue of requests, set a callback for the driver and/or operator
 ```java
 RumbleUtil.setDriverLoggingCallback(
     queue -> Logger.recordOutput("RumbleUtil/DriverRumble/Queue", queue));
-    RumbleUtil.setOperatorLoggingCallback(
+RumbleUtil.setOperatorLoggingCallback(
     queue -> Logger.recordOutput("RumbleUtil/OperatorRumble/Queue", queue));
 ```
 
