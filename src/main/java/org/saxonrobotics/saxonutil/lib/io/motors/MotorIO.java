@@ -34,16 +34,6 @@ public interface MotorIO {
       int numStages,
       double minHeightMeters,
       double maxHeightMeters) {
-    public LinearMechanismConstraints {
-      if (numStages <= 0) {
-        throw new IllegalArgumentException("numStages must be positive, got " + numStages);
-      }
-      if (drumRadiusMeters <= 0) {
-        throw new IllegalArgumentException(
-            "drumRadiusMeters must be positive, got " + drumRadiusMeters);
-      }
-    }
-
     public LinearMechanismConstraints(
         double reduction,
         double carriageMassKg,

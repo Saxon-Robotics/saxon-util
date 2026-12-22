@@ -71,7 +71,12 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
       double secondarySignalUpdateFreq,
       double optimizedSignalUpdateFreq) {
     if (followerIds.length != followerAlignments.length) {
-      throw new IllegalArgumentException("Every follower motor must have an alignment value!");
+      throw new IllegalArgumentException(
+          "Every follower motor must have an alignment value: "
+              + followerAlignments.length
+              + " follower alignments were provided for "
+              + followerIds.length
+              + " motors");
     }
 
     // Instantiate motors
@@ -177,7 +182,9 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
   }
 
   private void updateMotorInputs(MotorIOInputs inputs) {
-    inputs.connected = BaseStatusSignal.refreshAll(velocity, voltage, statorCurrent, temp).isOK();
+    inputs.connected =
+        BaseStatusSignal.refreshAll(velocity, voltage, statorCurrent, temp).isOK()
+            && position.getStatus().isOK();
     inputs.appliedVoltage = voltage.getValueAsDouble();
     inputs.statorCurrentAmps = statorCurrent.getValueAsDouble();
     inputs.tempCelsius = temp.getValueAsDouble();
@@ -218,17 +225,23 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
 
   @Override
   public void setPosition(Angle angle) {
+    configurePositionControl();
     positionRequests[0].apply(leader, angle);
   }
 
   @Override
   public void setPosition(int slot, Angle angle) {
-    if (slot < 0 || slot >= positionRequests.length) return;
+    configurePositionControl();
+    if (slot < 0 || slot >= positionRequests.length) {
+      throw new IllegalArgumentException(
+          "Invalid position request slot " + slot + "; expected 0 <= slot < " + positionRequests.length);
+    }
     positionRequests[slot].apply(leader, angle);
   }
 
   @Override
   public void setVelocity(double rps) {
+    configureVelocityControl();
     leader.setControl(velocityRequest.withVelocity(rps));
   }
 
@@ -239,7 +252,13 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
    */
   @Override
   public void setOutput(int slot, double output) {
-    if (slot < 0 || slot >= customRequests.length) return;
+    if (customRequests == null) {
+      throw new IllegalStateException("No custom requests have been configured for this motor");
+    }
+    if (slot < 0 || slot >= customRequests.length) {
+      throw new IllegalArgumentException(
+          "Invalid custom request slot " + slot + "; expected 0 <= slot < " + customRequests.length);
+    }
     customRequests[slot].apply(leader, output);
   }
 

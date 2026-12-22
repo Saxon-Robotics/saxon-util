@@ -12,6 +12,7 @@ import com.revrobotics.spark.config.SparkBaseConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
@@ -76,7 +77,12 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
       throw new IllegalArgumentException("followerIds and followersOpposed must not be null");
     }
     if (followerIds.length != followersOpposed.length) {
-      throw new IllegalArgumentException("Every follower motor must have an alignment value!");
+      throw new IllegalArgumentException(
+          "Every follower motor must have an alignment value: "
+              + followersOpposed.length
+              + " follower alignments were provided for "
+              + followerIds.length
+              + " motors");
     }
 
     leader = new SparkMax(canbus, id, SparkLowLevel.MotorType.kBrushless);
@@ -181,7 +187,6 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   }
 
   private void updateMotorInputs(MotorIO.MotorIOInputs inputs) {
-    sparkStickyFault = false;
     ifOk(
         values -> inputs.appliedVoltage = values[0] * values[1],
         leader::getAppliedOutput,
@@ -199,27 +204,38 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
   @Override
   public void updateInputs(RollerIOInputs inputs) {
-    inputs.velocityRPS = leaderEncoder.getVelocity().get() / 60.0 / rotorToMechanismRatio;
+    sparkStickyFault = false;
+    ifOk(
+        leaderEncoder::getVelocity,
+        value -> inputs.velocityRPS = value / 60.0 / rotorToMechanismRatio);
     updateMotorInputs(inputs);
   }
 
   @Override
   public void updateInputs(PivotIOInputs inputs) {
-    inputs.positionDeg =
-        Units.rotationsToDegrees(leaderEncoder.getPosition().get()) / rotorToMechanismRatio;
-    inputs.velocityDegPerSec =
-        DegreesPerSecond.convertFrom(leaderEncoder.getVelocity().get(), RotationsPerMinute)
-            / rotorToMechanismRatio;
+    sparkStickyFault = false;
+    ifOk(
+        leaderEncoder::getPosition,
+        value -> inputs.positionDeg = Units.rotationsToDegrees(value) / rotorToMechanismRatio);
+    ifOk(
+        leaderEncoder::getVelocity,
+        value ->
+            inputs.velocityDegPerSec =
+                DegreesPerSecond.convertFrom(value, RotationsPerMinute) / rotorToMechanismRatio);
     updateMotorInputs(inputs);
   }
 
   @Override
   public void updateInputs(LinearSystemIOInputs inputs) {
-    inputs.positionRad =
-        Units.rotationsToRadians(leaderEncoder.getPosition().get()) / rotorToMechanismRatio;
-    inputs.velocityRadPerSec =
-        Units.rotationsPerMinuteToRadiansPerSecond(leaderEncoder.getVelocity().get())
-            / rotorToMechanismRatio;
+    sparkStickyFault = false;
+    ifOk(
+        leaderEncoder::getPosition,
+        value -> inputs.positionRad = Units.rotationsToRadians(value) / rotorToMechanismRatio);
+    ifOk(
+        leaderEncoder::getVelocity,
+        value ->
+            inputs.velocityRadPerSec =
+                Units.rotationsPerMinuteToRadiansPerSecond(value) / rotorToMechanismRatio);
     updateMotorInputs(inputs);
   }
 
@@ -248,7 +264,13 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
    */
   @Override
   public void setOutput(int slot, double output) {
-    if (customRequests == null || slot < 0 || slot >= customRequests.size()) return;
+    if (customRequests == null) {
+      throw new IllegalStateException("No custom requests have been configured for this motor");
+    }
+    if (slot < 0 || slot >= customRequests.size()) {
+      throw new IllegalArgumentException(
+          "Invalid custom request slot " + slot + "; expected 0 <= slot < " + customRequests.size());
+    }
     customRequests.get(slot).apply(leader, output);
   }
 

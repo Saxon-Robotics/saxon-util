@@ -40,6 +40,9 @@ public class RollerIOSim extends MotorIOSim implements RollerIO {
 
   @Override
   public void setVelocity(double rps) {
+    if (!isClosedLoop) {
+      pid.reset();
+    }
     pid.setSetpoint(rps);
     isClosedLoop = true;
   }

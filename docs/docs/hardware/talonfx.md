@@ -61,6 +61,10 @@ LinearSystemIO io =
 
 Use `MotorAlignmentValue.Aligned` if the follower spins in the same direction as the leader. The configuration of the leader is also applied to every follower.
 
+:::note
+All followers must be on the same CAN bus as the leader. The builder uses the leader's CAN bus for every follower; there is no separate CAN bus setting for each follower.
+:::
+
 ## Gear Ratios
 
 Set `SensorToMechanismRatio` to the number of motor rotations per rotation of the mechanism. All positions and velocities are then measured at the mechanism.

@@ -56,6 +56,10 @@ LinearSystemIO io =
 
 Each follower receives a copy of the leader's configuration with its follower settings applied. The two arrays must have the same length.
 
+:::note
+All followers must be on the same CAN bus as the leader. The constructor uses the leader's CAN port for every follower; there is no separate CAN port setting for each follower.
+:::
+
 ## Gear Ratios
 
 The `MotorIOSparkMax` constructor takes the gear ratio as the number of motor rotations per rotation of the mechanism. Positions and velocities read from a mechanism (`Roller`, `Pivot`, or `LinearSystem`) are measured at the **mechanism**, and setpoints are converted automatically. No gear ratio math is needed in robot code:

@@ -38,10 +38,10 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     this.robotComponentLogKey = name + "/RobotComponents";
     this.distanceToAngle = distanceToAngle;
     this.angleToDistance = angleToDistance;
-    if (numStages <= 0) {
-      this.visualizedComponents = null;
-    } else {
+    if (numStages > 0) {
       this.visualizedComponents = new Pose3d[numStages];
+    } else {
+      this.visualizedComponents = null;
     }
   }
 
@@ -75,7 +75,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
   public void runPosition(Distance position) {
     if (distanceToAngle == null) {
       throw new IllegalStateException(
-          "Drum radius or custom position function must be set in the builder in order to use linear position requests!");
+          "Drum radius or custom position function must be set in the builder in order to use linear position requests");
     }
     runPosition(distanceToAngle.apply(position));
   }
@@ -104,7 +104,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
   public Distance getHeight() {
     if (angleToDistance == null) {
       throw new IllegalStateException(
-          "Drum radius or custom position function must be set in the builder in order to get linear position!");
+          "Drum radius or custom position function must be set in the builder in order to get linear position");
     }
     return angleToDistance.apply(getPosition());
   }
@@ -122,6 +122,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     private final LinearSystemIO io;
     private EncoderIO encoderIO = null;
     private BooleanSupplier brakeMode = () -> true;
+    private boolean customPositionFunctions = false;
     private Function<Distance, Angle> distanceToAngle;
     private Function<Angle, Distance> angleToDistance;
     private int stages = 1;
@@ -155,13 +156,18 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
      * @return The modified {@link Builder} object for method chaining.
      */
     public Builder configureMotionConversion(int numStages, double drumRadiusMeters) {
+      if (numStages <= 0) {
+        throw new IllegalArgumentException("numStages must be greater than zero: " + numStages);
+      }
+      if (!Double.isFinite(drumRadiusMeters) || drumRadiusMeters <= 0) {
+        throw new IllegalArgumentException(
+            "drumRadiusMeters must be finite and positive: " + drumRadiusMeters);
+      }
       this.stages = numStages;
       // don't override if manually set
-      if (distanceToAngle == null) {
+      if (!customPositionFunctions) {
         distanceToAngle =
             distance -> Radians.of(distance.in(Meters) / drumRadiusMeters / numStages);
-      }
-      if (angleToDistance == null) {
         angleToDistance = angle -> Meters.of(numStages * angle.in(Radians) * drumRadiusMeters);
       }
       return this;
@@ -172,6 +178,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
         Function<Distance, Angle> distanceToAngle, Function<Angle, Distance> angleToDistance) {
       this.distanceToAngle = distanceToAngle;
       this.angleToDistance = angleToDistance;
+      customPositionFunctions = true;
       return this;
     }
 
@@ -182,7 +189,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     public Builder enableVisualization() {
       if (angleToDistance == null) {
         throw new IllegalStateException(
-            "Drum radius or custom position functions must be set in the builder in order to visualize the mechanism!");
+            "Drum radius or custom position functions must be set in the builder in order to visualize the mechanism");
       }
       visualized = true;
       return this;
@@ -194,11 +201,12 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
      */
     public LinearSystem build() {
       // reset # of stages to 0 so visualizedComponents is empty
+      int numStages = stages;
       if (!visualized) {
-        stages = 0;
+        numStages = 0;
       }
       return new LinearSystem(
-          name, io, encoderIO, brakeMode, distanceToAngle, angleToDistance, stages);
+          name, io, encoderIO, brakeMode, distanceToAngle, angleToDistance, numStages);
     }
   }
 }

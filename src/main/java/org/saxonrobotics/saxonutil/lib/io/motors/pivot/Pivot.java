@@ -29,7 +29,7 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
     super(name, io, new PivotIOInputsAutoLogged(), encoderIO, brakeMode);
     io.configure(true, false);
     this.setpointLogKey = name + "/SetpointDeg";
-    this.robotComponentLogKey = name + "/RobotComponent";
+    this.robotComponentLogKey = name + "/RobotComponents";
   }
 
   public Pivot(String name, PivotIO io, EncoderIO encoderIO) {
@@ -51,10 +51,14 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
    * @return The modified {@link Pivot} object for method chaining.
    */
   public Pivot enableVisualization(boolean inverted, Transform3d offset) {
-    if (offset == null) return this;
     this.pitchSign = inverted ? -1 : 1;
-    this.translationOffset = offset::getTranslation;
-    this.rotationOffset = offset::getRotation;
+    if (offset != null) {
+      this.translationOffset = offset::getTranslation;
+      this.rotationOffset = offset::getRotation;
+    } else {
+      this.translationOffset = null;
+      this.rotationOffset = null;
+    }
     return this;
   }
 

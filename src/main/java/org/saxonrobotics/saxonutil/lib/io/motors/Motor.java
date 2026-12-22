@@ -66,7 +66,7 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     for (double temp : inputs.followerTempCelsius) {
       highestTemp = Math.max(highestTemp, temp);
     }
-    if (highestTemp > 75.0) {
+    if (Double.isFinite(highestTemp) && highestTemp > 75.0) {
       tempCritical = true;
       stop();
       tempFault.set(true);
@@ -99,7 +99,7 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
 
   public Angle getAbsolutePosition(boolean refresh) {
     if (encoderIO == null) {
-      throw new IllegalStateException("This mechanism has no absolute encoder!");
+      throw new IllegalStateException("This mechanism has no absolute encoder");
     }
     if (refresh) {
       encoderIO.updateInputs(encoderInputs);

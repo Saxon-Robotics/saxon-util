@@ -48,6 +48,9 @@ public class PivotIOSim extends MotorIOSim implements PivotIO {
 
   @Override
   public void setPosition(Angle angle) {
+    if (!isClosedLoop) {
+      pid.reset();
+    }
     pid.setSetpoint(angle.in(Rotations));
     isClosedLoop = true;
   }

@@ -145,9 +145,12 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
 
   @Override
   public void setVelocity(double rps) {
-    if (velocityController == null) return;
+    if (velocityController == null) {
+      throw new IllegalStateException(
+          "LinearSystemIOSim must be instantiated with a velocity PID controller to use velocity control");
+    }
     if (!isClosedLoop || !velocityControl) {
-      pid.reset();
+      velocityController.reset();
     }
     this.targetVelocityRPS = rps;
     this.velocityControl = true;
