@@ -53,7 +53,7 @@ public Gripper() {
                 1);
 
         // Replayed robot, disable IO implementation
-        case REPLAY -> new RollerIO() {};
+        case REPLAY -> RollerIO.replay(1);
       };
   roller = new Roller("Gripper", io, () -> true);
 }
@@ -63,7 +63,13 @@ This keeps all of the hardware for a mechanism in one place. The rest of the sub
 
 ## Log Replay
 
-During replay, AdvantageKit provides the inputs from the log file, so no hardware implementation is needed. Every method in the motor IO interfaces has a default implementation, which allows an empty object such as `new RollerIO() {}` to be used.
+During replay, AdvantageKit provides the inputs from the log file, so no hardware implementation is needed. The motor IO interfaces include a `replay(int numFollowers)` factory method that creates a blank implementation overriding only `getNumFollowers()`:
+
+```java
+RollerIO io = RollerIO.replay(1); // One follower motor
+```
+
+Pass the same number of followers that the robot had when the log was recorded. The follower count determines the sizes of the `followerConnected` and `followerTempCelsius` input arrays; using the default value of `0` (for example, with `new RollerIO() {}`) can cause an `ArrayIndexOutOfBoundsException` when replaying logs that contain followers. Use `PivotIO.replay(...)` and `LinearSystemIO.replay(...)` the same way.
 
 :::warning
 Always read data using the methods of the mechanism, such as `roller.getVelocityRPS()`. Data that is read directly from a motor object is not logged and **cannot be replayed**.
@@ -111,4 +117,4 @@ public class RollerIOCustom implements RollerIO {
 The `coast()` and `brake()` methods must always be implemented. They are used by `stop()` and by over-temperature protection, and their default implementations do nothing. **The motor will not stop without them.**
 :::
 
-If the mechanism has followers, the `getNumFollowers()` method must also be implemented. It determines the size of the follower input arrays.
+If the mechanism has followers, the `getNumFollowers()` method must also be implemented. It determines the size of the follower input arrays. When replaying a log, use the IO interface's `replay(int numFollowers)` factory method with the log's follower count.

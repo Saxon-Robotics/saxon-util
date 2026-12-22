@@ -220,7 +220,7 @@ public class Gripper extends Subsystem {
                   1);
 
           // Replayed robot, disable IO implementation
-          case REPLAY -> new RollerIO() {};
+          case REPLAY -> RollerIO.replay(1);
         };
     roller = new Roller("Gripper", io, () -> true); // Always use brake mode
   }
@@ -296,7 +296,7 @@ public class Gripper extends Subsystem {
                   1);
 
           // Replayed robot, disable IO implementation
-          case REPLAY -> new RollerIO() {};
+          case REPLAY -> RollerIO.replay(1);
         };
     roller = new Roller("Gripper", io, () -> true); // Always use brake mode
   }

@@ -289,7 +289,7 @@ public class Elevator extends Subsystem {
                       new PIDController(ElevatorConstants.SIM_VELOCITY_KP, 0, 0))
                   .withProfiledPID(
                       ElevatorConstants.MAX_VELOCITY, ElevatorConstants.MAX_ACCELERATION);
-          case REPLAY -> new LinearSystemIO() {};
+          case REPLAY -> LinearSystemIO.replay(1);
         };
 
     elevator =

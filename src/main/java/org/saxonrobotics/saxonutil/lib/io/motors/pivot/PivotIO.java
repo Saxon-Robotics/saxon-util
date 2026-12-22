@@ -20,4 +20,14 @@ public interface PivotIO extends MotorIO {
   }
 
   default void resetPosition(Angle angle) {}
+
+  /** Create a blank replay implementation that reports the given number of followers. */
+  static PivotIO replay(int numFollowers) {
+    return new PivotIO() {
+      @Override
+      public int getNumFollowers() {
+        return numFollowers;
+      }
+    };
+  }
 }

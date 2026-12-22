@@ -63,7 +63,7 @@ public class Example extends Subsystem {
                   0.3,
                   0,
                   3);
-          case REPLAY -> new RollerIO() {};
+          case REPLAY -> RollerIO.replay(3);
         };
     // Pivot with one motor and an absolute encoder
     EncoderIO pivotEncoder =
@@ -102,7 +102,7 @@ public class Example extends Subsystem {
                   60.0,
                   0.0,
                   0);
-          case REPLAY -> new PivotIO() {};
+          case REPLAY -> PivotIO.replay(0);
         };
     // Elevator with one follower motor
     LinearSystemIO talonElevatorIO =
@@ -128,7 +128,7 @@ public class Example extends Subsystem {
                   60.0,
                   0.0,
                   1);
-          case REPLAY -> new LinearSystemIO() {};
+          case REPLAY -> LinearSystemIO.replay(1);
         };
 
     /* SPARK MAX (NEO/other) MOTOR IO EXAMPLES */
@@ -160,7 +160,7 @@ public class Example extends Subsystem {
                   0.3,
                   0,
                   3);
-          case REPLAY -> new RollerIO() {};
+          case REPLAY -> RollerIO.replay(3);
         };
     // Pivot with one motor and an absolute encoder
     PivotIO sparkPivotIO =
@@ -184,7 +184,7 @@ public class Example extends Subsystem {
                   60.0,
                   0.0,
                   0);
-          case REPLAY -> new PivotIO() {};
+          case REPLAY -> PivotIO.replay(0);
         };
     EncoderIO sparkEncoderIO =
         switch (Constants.currentMode) {
@@ -215,7 +215,7 @@ public class Example extends Subsystem {
                   60.0,
                   0.0,
                   1);
-          case REPLAY -> new LinearSystemIO() {};
+          case REPLAY -> LinearSystemIO.replay(1);
         };
 
     // pass in the motor io objects to their respective mechanisms to finish

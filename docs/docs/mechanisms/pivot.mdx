@@ -302,7 +302,7 @@ public class Arm extends Subsystem {
                   ArmConstants.SIM_KP,
                   0,
                   0);
-          case REPLAY -> new PivotIO() {};
+          case REPLAY -> PivotIO.replay(0);
         };
     EncoderIO encoderIO =
         switch (Constants.currentMode) {

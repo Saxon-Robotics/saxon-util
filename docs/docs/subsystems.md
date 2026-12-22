@@ -44,7 +44,7 @@ public class Trader extends Subsystem {
                   0.5,
                   0,
                   1);
-          case REPLAY -> new RollerIO() {};
+          case REPLAY -> RollerIO.replay(1);
         };
     roller = new Roller("Trader", io, () -> true);
   }
