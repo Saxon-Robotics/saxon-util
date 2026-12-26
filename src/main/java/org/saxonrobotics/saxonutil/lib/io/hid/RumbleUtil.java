@@ -30,10 +30,20 @@ public final class RumbleUtil {
     }
   }
 
+  private record QueuedRumble(RumbleRequest request, long sequence)
+      implements Comparable<QueuedRumble> {
+    @Override
+    public int compareTo(QueuedRumble other) {
+      int priorityComparison = Integer.compare(other.request.priority(), request.priority());
+      return priorityComparison == 0 ? Long.compare(sequence, other.sequence) : priorityComparison;
+    }
+  }
+
   private static CommandGenericHID driverController;
   private static CommandGenericHID operatorController;
-  private static final PriorityQueue<RumbleRequest> driverRumble = new PriorityQueue<>();
-  private static final PriorityQueue<RumbleRequest> operatorRumble = new PriorityQueue<>();
+  private static final PriorityQueue<QueuedRumble> driverRumble = new PriorityQueue<>();
+  private static final PriorityQueue<QueuedRumble> operatorRumble = new PriorityQueue<>();
+  private static long nextSequence = 0;
 
   /**
    * Callback to log the full queue of driver rumble requests. Recommended logging location:
@@ -62,11 +72,30 @@ public final class RumbleUtil {
     setControllers(driver.getHID(), operator.getHID());
   }
 
+  private static boolean enqueue(PriorityQueue<QueuedRumble> queue, RumbleRequest request) {
+    for (QueuedRumble queued : queue) {
+      if (queued.request().equals(request)) {
+        return false;
+      }
+    }
+    queue.offer(new QueuedRumble(request, nextSequence++));
+    return true;
+  }
+
+  private static RumbleRequest[] sortedSnapshot(PriorityQueue<QueuedRumble> queue) {
+    QueuedRumble[] queued = queue.toArray(new QueuedRumble[0]);
+    Arrays.sort(queued);
+    RumbleRequest[] requests = new RumbleRequest[queued.length];
+    for (int i = 0; i < queued.length; i++) {
+      requests[i] = queued[i].request();
+    }
+    return requests;
+  }
+
   /** Request driver controller rumble. */
   public static void requestDriverRumble(RumbleRequest request) {
     if (request == null) return;
-    if (!driverRumble.contains(request)) {
-      driverRumble.offer(request);
+    if (enqueue(driverRumble, request)) {
       updateDriverRumble();
     }
   }
@@ -74,7 +103,7 @@ public final class RumbleUtil {
   /** Stop driver controller rumble. */
   public static void stopDriverRumble(RumbleRequest request) {
     if (request == null) return;
-    if (driverRumble.remove(request)) {
+    if (driverRumble.removeIf(queued -> queued.request().equals(request))) {
       updateDriverRumble();
     }
   }
@@ -82,8 +111,7 @@ public final class RumbleUtil {
   /** Request operator controller rumble. */
   public static void requestOperatorRumble(RumbleRequest request) {
     if (request == null) return;
-    if (!operatorRumble.contains(request)) {
-      operatorRumble.offer(request);
+    if (enqueue(operatorRumble, request)) {
       updateOperatorRumble();
     }
   }
@@ -91,7 +119,7 @@ public final class RumbleUtil {
   /** Stop operator controller rumble. */
   public static void stopOperatorRumble(RumbleRequest request) {
     if (request == null) return;
-    if (operatorRumble.remove(request)) {
+    if (operatorRumble.removeIf(queued -> queued.request().equals(request))) {
       updateOperatorRumble();
     }
   }
@@ -100,11 +128,10 @@ public final class RumbleUtil {
   private static void updateDriverRumble() {
     if (driverController == null) return;
     if (driverLoggingCallback != null) {
-      RumbleRequest[] queueAsArray = driverRumble.toArray(new RumbleRequest[0]);
-      Arrays.sort(queueAsArray);
-      driverLoggingCallback.accept(queueAsArray);
+      driverLoggingCallback.accept(sortedSnapshot(driverRumble));
     }
-    RumbleRequest active = driverRumble.peek();
+    QueuedRumble head = driverRumble.peek();
+    RumbleRequest active = head != null ? head.request() : null;
     Logger.recordOutput("RumbleUtil/DriverRumble/Active", active);
     if (active != null) {
       if (active.isTriggerRumble) {
@@ -130,11 +157,10 @@ public final class RumbleUtil {
   private static void updateOperatorRumble() {
     if (operatorController == null) return;
     if (operatorLoggingCallback != null) {
-      RumbleRequest[] queueAsArray = operatorRumble.toArray(new RumbleRequest[0]);
-      Arrays.sort(queueAsArray);
-      operatorLoggingCallback.accept(queueAsArray);
+      operatorLoggingCallback.accept(sortedSnapshot(operatorRumble));
     }
-    RumbleRequest active = operatorRumble.peek();
+    QueuedRumble head = operatorRumble.peek();
+    RumbleRequest active = head != null ? head.request() : null;
     Logger.recordOutput("RumbleUtil/OperatorRumble/Active", active);
     if (active != null) {
       if (active.isTriggerRumble) {
