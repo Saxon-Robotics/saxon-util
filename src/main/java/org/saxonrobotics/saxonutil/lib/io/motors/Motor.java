@@ -81,6 +81,11 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     }
   }
 
+  /**
+   * Runs the motor(s) at a specified voltage.
+   *
+   * @param volts The voltage to apply, typically between -12 and 12 volts.
+   */
   public void runVoltage(double volts) {
     if (tempCritical) return;
 
@@ -118,6 +123,7 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     runCustom(slot, 0.0);
   }
 
+  /** Stops the motor using the configured neutral mode (brake or coast). */
   public void stop() {
     if (brakeDurNeutral.getAsBoolean()) {
       io.brake();
@@ -157,30 +163,46 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     return getAbsolutePosition(false);
   }
 
+  /** Returns whether the external encoder is connected. */
   public boolean isEncoderConnected() {
     return encoderInputs.connected;
   }
 
+  /** Returns whether the leader motor is connected. */
   public boolean isConnected() {
     return inputs.connected;
   }
 
+  /** Returns the voltage currently applied to the motor. */
   public double getAppliedVoltage() {
     return inputs.appliedVoltage;
   }
 
+  /** Returns the stator current of the leader motor in amps. */
   public double getStatorCurrentAmps() {
     return inputs.statorCurrentAmps;
   }
 
+  /** Returns the temperature of the leader motor in degrees Celsius. */
   public double getTempCelsius() {
     return inputs.tempCelsius;
   }
 
+  /**
+   * Returns whether each follower motor is connected.
+   *
+   * @return An array of connection states, ordered by the order the followers were configured
+   */
   public boolean[] getFollowerConnected() {
     return inputs.followerConnected;
   }
 
+  /**
+   * Returns the temperature of each follower motor.
+   *
+   * @return An array of temperatures in degrees Celsius, ordered by the order the followers were
+   *     configured
+   */
   public double[] getFollowerTempCelsius() {
     return inputs.followerTempCelsius;
   }

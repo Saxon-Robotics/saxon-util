@@ -21,9 +21,17 @@ import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.math.util.Units;
 import org.wpilib.units.measure.Angle;
 
+/** Motor IO implementation backed by a REV SPARK MAX motor controller. */
 public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
+  /** A custom control request that receives the raw leader SPARK MAX and an output value. */
   @FunctionalInterface
   public interface ControlRequest {
+    /**
+     * Applies the control request to the motor.
+     *
+     * @param motor The leader SPARK MAX.
+     * @param output The output value passed to the request.
+     */
     void apply(SparkMax motor, double output);
   }
 

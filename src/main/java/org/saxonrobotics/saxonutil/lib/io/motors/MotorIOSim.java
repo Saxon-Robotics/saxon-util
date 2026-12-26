@@ -3,14 +3,21 @@ package org.saxonrobotics.saxonutil.lib.io.motors;
 import java.util.Arrays;
 import org.wpilib.math.controller.PIDController;
 
-public class MotorIOSim implements MotorIO {
+public abstract class MotorIOSim implements MotorIO {
   private final int numFollowers;
 
   protected double appliedVoltage;
   protected final PIDController pid;
   protected boolean isClosedLoop;
 
-  public MotorIOSim(double kP, double kD, int numFollowers) {
+  /**
+   * Constructs a simulated motor IO.
+   *
+   * @param kP The proportional gain of the simulation controller, in volts per rotation.
+   * @param kD The derivative gain of the simulation controller.
+   * @param numFollowers The number of follower motors to simulate.
+   */
+  protected MotorIOSim(double kP, double kD, int numFollowers) {
     this.numFollowers = numFollowers;
     pid = new PIDController(kP, 0.0, kD);
   }

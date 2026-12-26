@@ -27,6 +27,17 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   private boolean velocityControl = false;
   private double lastSetpointVelocityRPS = 0.0;
 
+  /**
+   * Constructs a simulated elevator.
+   *
+   * @param gearbox The motor model, including the number of motors driving the mechanism.
+   * @param constraints The physical constraints of the mechanism.
+   * @param kP The proportional gain of the simulation controller, in volts per rotation.
+   * @param kD The derivative gain of the simulation controller.
+   * @param numFollowers The number of follower motors to simulate.
+   * @param velocityController An optional PID controller for velocity control, or {@code null} to
+   *     disable velocity control.
+   */
   public LinearSystemIOSim(
       DCMotor gearbox,
       LinearMechanismConstraints constraints,
@@ -49,6 +60,15 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     this.velocityController = velocityController;
   }
 
+  /**
+   * Constructs a simulated elevator without velocity control.
+   *
+   * @param gearbox The motor model, including the number of motors driving the mechanism.
+   * @param constraints The physical constraints of the mechanism.
+   * @param kP The proportional gain of the simulation controller, in volts per rotation.
+   * @param kD The derivative gain of the simulation controller.
+   * @param numFollowers The number of follower motors to simulate.
+   */
   public LinearSystemIOSim(
       DCMotor gearbox,
       LinearMechanismConstraints constraints,

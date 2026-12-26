@@ -23,14 +23,22 @@ import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIOCANcoder;
 import org.wpilib.units.measure.*;
 import org.wpilib.util.Pair;
 
+/** Motor IO implementation backed by one or more CTRE TalonFX motor controllers. */
 public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearSystemIO {
   @FunctionalInterface
   private interface PositionRequest {
     void apply(TalonFX motor, Angle angle);
   }
 
+  /** A custom control request that receives the raw leader motor and an output value. */
   @FunctionalInterface
   public interface ControlRequest {
+    /**
+     * Applies the control request to the motor.
+     *
+     * @param motor The leader TalonFX motor.
+     * @param output The output value passed to the request.
+     */
     void apply(TalonFX motor, double output);
   }
 
@@ -350,6 +358,13 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
     private double secondarySignalUpdateFreq = 50.0;
     private double optimizedSignalUpdateFreq = 4.0;
 
+    /**
+     * Create a builder for a TalonFX motor.
+     *
+     * @param canbus The CAN bus the motor is connected to.
+     * @param id The CAN ID of the leader motor.
+     * @param config The configuration to apply to the motors.
+     */
     public Builder(CANBus canbus, int id, TalonFXConfiguration config) {
       this.canbus = canbus;
       this.id = id;

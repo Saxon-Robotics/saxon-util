@@ -25,6 +25,15 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
   private Supplier<Rotation3d> rotationOffset;
   private int pitchSign;
 
+  /**
+   * Constructs a pivot mechanism.
+   *
+   * @param name The name of the mechanism, used for logging and alerts. Must be unique.
+   * @param io The IO implementation used to communicate with the hardware.
+   * @param encoderIO An optional external absolute encoder, or {@code null} if there is none.
+   * @param brakeMode A supplier that returns {@code true} for brake mode and {@code false} for
+   *     coast mode when {@link #stop()} is called.
+   */
   public Pivot(String name, PivotIO io, EncoderIO encoderIO, BooleanSupplier brakeMode) {
     super(name, io, new PivotIOInputsAutoLogged(), encoderIO, brakeMode);
     io.configure(true, false);
@@ -32,10 +41,25 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
     this.robotComponentLogKey = name + "/RobotComponents";
   }
 
+  /**
+   * Constructs a pivot mechanism with an external absolute encoder that brakes while the robot is
+   * enabled and coasts while it is disabled.
+   *
+   * @param name The name of the mechanism, used for logging and alerts. Must be unique.
+   * @param io The IO implementation used to communicate with the hardware.
+   * @param encoderIO An optional external absolute encoder.
+   */
   public Pivot(String name, PivotIO io, EncoderIO encoderIO) {
     this(name, io, encoderIO, SubsystemManager.getInstance()::isRobotEnabled);
   }
 
+  /**
+   * Constructs a pivot mechanism without an external absolute encoder that brakes while the robot
+   * is enabled and coasts while it is disabled.
+   *
+   * @param name The name of the mechanism, used for logging and alerts. Must be unique.
+   * @param io The IO implementation used to communicate with the hardware.
+   */
   public Pivot(String name, PivotIO io) {
     this(name, io, null);
   }
@@ -124,22 +148,31 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
     runPosition(0, angle);
   }
 
+  /**
+   * Resets the pivot encoder to the given angle.
+   *
+   * @param newPosition The new position.
+   */
   public void resetPosition(Angle newPosition) {
     io.resetPosition(newPosition);
   }
 
+  /** Returns the current pivot angle. */
   public Angle getPosition() {
     return Degrees.of(inputs.positionDeg);
   }
 
+  /** Returns the current pivot angle in degrees. */
   public double getPositionDeg() {
     return inputs.positionDeg;
   }
 
+  /** Returns the current velocity of the pivot. */
   public AngularVelocity getVelocity() {
     return DegreesPerSecond.of(inputs.velocityDegPerSec);
   }
 
+  /** Returns the current velocity of the pivot in degrees per second. */
   public double getVelocityDegPerSec() {
     return inputs.velocityDegPerSec;
   }
