@@ -10,10 +10,18 @@ import org.wpilib.command3.button.CommandXboxController;
 import org.wpilib.driverstation.GenericHID;
 
 /**
- * This class contains methods that are used throughout the codebase and are not bound to one
- * subsystem or class.
+ * Manages controller rumble requests independently for the left stick, right stick, left trigger,
+ * and right trigger.
  */
 public final class RumbleUtil {
+  /**
+   * A request to rumble part of a controller.
+   *
+   * <p>Requests with {@code isTriggerRumble == false} govern the sticks, and requests with {@code
+   * isTriggerRumble == true} govern the triggers. Each side is arbitrated independently. A zero
+   * intensity means the request does not govern that side, so lower-priority requests can still
+   * control it.
+   */
   public record RumbleRequest(double left, double right, int priority, boolean isTriggerRumble)
       implements Comparable<RumbleRequest> {
     public RumbleRequest(double intensity, int priority) {
@@ -30,20 +38,15 @@ public final class RumbleUtil {
     }
   }
 
-  private record QueuedRumble(RumbleRequest request, long sequence)
-      implements Comparable<QueuedRumble> {
-    @Override
-    public int compareTo(QueuedRumble other) {
-      int priorityComparison = Integer.compare(other.request.priority(), request.priority());
-      return priorityComparison == 0 ? Long.compare(sequence, other.sequence) : priorityComparison;
-    }
-  }
+  private static final int LEFT = 0;
+  private static final int RIGHT = 1;
+  private static final int LEFT_TRIGGER = 2;
+  private static final int RIGHT_TRIGGER = 3;
 
   private static CommandGenericHID driverController;
   private static CommandGenericHID operatorController;
-  private static final PriorityQueue<QueuedRumble> driverRumble = new PriorityQueue<>();
-  private static final PriorityQueue<QueuedRumble> operatorRumble = new PriorityQueue<>();
-  private static long nextSequence = 0;
+  private static final List<RumbleRequest> driverRumble = new ArrayList<>();
+  private static final List<RumbleRequest> operatorRumble = new ArrayList<>();
 
   /**
    * Callback to log the full queue of driver rumble requests. Recommended logging location:
@@ -72,24 +75,63 @@ public final class RumbleUtil {
     setControllers(driver.getHID(), operator.getHID());
   }
 
-  private static boolean enqueue(PriorityQueue<QueuedRumble> queue, RumbleRequest request) {
-    for (QueuedRumble queued : queue) {
-      if (queued.request().equals(request)) {
-        return false;
-      }
+  private static boolean enqueue(List<RumbleRequest> queue, RumbleRequest request) {
+    if (queue.contains(request)) {
+      return false;
     }
-    queue.offer(new QueuedRumble(request, nextSequence++));
+    queue.add(request);
     return true;
   }
 
-  private static RumbleRequest[] sortedSnapshot(PriorityQueue<QueuedRumble> queue) {
-    QueuedRumble[] queued = queue.toArray(new QueuedRumble[0]);
-    Arrays.sort(queued);
-    RumbleRequest[] requests = new RumbleRequest[queued.length];
-    for (int i = 0; i < queued.length; i++) {
-      requests[i] = queued[i].request();
-    }
+  private static RumbleRequest[] sortedSnapshot(List<RumbleRequest> queue) {
+    RumbleRequest[] requests = queue.toArray(new RumbleRequest[0]);
+    Arrays.sort(requests);
     return requests;
+  }
+
+  /**
+   * Finds the governing request for each element. The array order is left stick, right stick, left
+   * trigger, right trigger. Ties keep the oldest governing request.
+   */
+  private static RumbleRequest[] activeRequests(List<RumbleRequest> queue) {
+    RumbleRequest[] active = new RumbleRequest[4];
+    for (RumbleRequest request : queue) {
+      if (request.isTriggerRumble()) {
+        selectActive(active, LEFT_TRIGGER, request, request.left());
+        selectActive(active, RIGHT_TRIGGER, request, request.right());
+      } else {
+        selectActive(active, LEFT, request, request.left());
+        selectActive(active, RIGHT, request, request.right());
+      }
+    }
+    return active;
+  }
+
+  private static void selectActive(
+      RumbleRequest[] active, int element, RumbleRequest request, double intensity) {
+    if (intensity == 0.0) {
+      return;
+    }
+    RumbleRequest current = active[element];
+    if (current == null || request.priority() > current.priority()) {
+      active[element] = request;
+    }
+  }
+
+  private static double intensity(RumbleRequest request, boolean left) {
+    if (request == null) {
+      return 0.0;
+    }
+    return left ? request.left() : request.right();
+  }
+
+  private static void applyRumble(CommandGenericHID controller, RumbleRequest[] active) {
+    controller.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, intensity(active[LEFT], true));
+    controller.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, intensity(active[RIGHT], false));
+    controller.setRumble(
+        GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, intensity(active[LEFT_TRIGGER], true));
+    controller.setRumble(
+        GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, intensity(active[RIGHT_TRIGGER], false));
   }
 
   /** Request driver controller rumble. */
@@ -103,7 +145,7 @@ public final class RumbleUtil {
   /** Stop driver controller rumble. */
   public static void stopDriverRumble(RumbleRequest request) {
     if (request == null) return;
-    if (driverRumble.removeIf(queued -> queued.request().equals(request))) {
+    if (driverRumble.remove(request)) {
       updateDriverRumble();
     }
   }
@@ -119,66 +161,30 @@ public final class RumbleUtil {
   /** Stop operator controller rumble. */
   public static void stopOperatorRumble(RumbleRequest request) {
     if (request == null) return;
-    if (operatorRumble.removeIf(queued -> queued.request().equals(request))) {
+    if (operatorRumble.remove(request)) {
       updateOperatorRumble();
     }
   }
 
-  /** Update driver controller rumbles based on current queue head */
+  /** Update driver controller rumble outputs from the governing request for each element. */
   private static void updateDriverRumble() {
     if (driverController == null) return;
     if (driverLoggingCallback != null) {
       driverLoggingCallback.accept(sortedSnapshot(driverRumble));
     }
-    QueuedRumble head = driverRumble.peek();
-    RumbleRequest active = head != null ? head.request() : null;
+    RumbleRequest[] active = activeRequests(driverRumble);
     Logger.recordOutput("RumbleUtil/DriverRumble/Active", active);
-    if (active != null) {
-      if (active.isTriggerRumble) {
-        driverController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, active.left);
-        driverController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, active.right);
-        driverController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);
-        driverController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, 0.0);
-      } else {
-        driverController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, active.left);
-        driverController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, active.right);
-        driverController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, 0.0);
-        driverController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, 0.0);
-      }
-    } else {
-      driverController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);
-      driverController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, 0.0);
-      driverController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, 0.0);
-      driverController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, 0.0);
-    }
+    applyRumble(driverController, active);
   }
 
-  /** Update operator controller rumbles based on current queue head */
+  /** Update operator controller rumble outputs from the governing request for each element. */
   private static void updateOperatorRumble() {
     if (operatorController == null) return;
     if (operatorLoggingCallback != null) {
       operatorLoggingCallback.accept(sortedSnapshot(operatorRumble));
     }
-    QueuedRumble head = operatorRumble.peek();
-    RumbleRequest active = head != null ? head.request() : null;
+    RumbleRequest[] active = activeRequests(operatorRumble);
     Logger.recordOutput("RumbleUtil/OperatorRumble/Active", active);
-    if (active != null) {
-      if (active.isTriggerRumble) {
-        operatorController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, active.left);
-        operatorController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, active.right);
-        operatorController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);
-        operatorController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, 0.0);
-      } else {
-        operatorController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, active.left);
-        operatorController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, active.right);
-        operatorController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, 0.0);
-        operatorController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, 0.0);
-      }
-    } else {
-      operatorController.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);
-      operatorController.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, 0.0);
-      operatorController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, 0.0);
-      operatorController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, 0.0);
-    }
+    applyRumble(operatorController, active);
   }
 }

@@ -8,7 +8,7 @@ saxon-util includes utilities for working with driver and operator controllers.
 
 ## Rumble
 
-Controller rumble is often used to notify the driver of an event, such as picking up a game piece. The `RumbleUtil` class manages requests from different parts of the robot code. When several requests are active, the one with the **highest priority** is used.
+Controller rumble is often used to notify the driver of an event, such as picking up a game piece. The `RumbleUtil` class manages requests from different parts of the robot code. Each element (left stick, right stick, left trigger, and right trigger) is arbitrated independently: every element uses the governing request with the **highest priority** for that element. If two governing requests have the same priority, the oldest active request wins.
 
 ### Configuring Controllers
 
@@ -31,9 +31,17 @@ The following constructors are available:
 
 | Constructor | Description |
 |---|---|
-| `RumbleRequest(intensity, priority)` | Rumbles both sides equally |
-| `RumbleRequest(left, right, priority)` | Rumbles each side separately |
-| `RumbleRequest(left, right, priority, true)` | Rumbles the triggers |
+| `RumbleRequest(intensity, priority)` | Rumbles both stick sides equally |
+| `RumbleRequest(left, right, priority)` | Rumbles each stick side separately |
+| `RumbleRequest(left, right, priority, true)` | Rumbles each trigger separately |
+
+An element with an intensity of `0` is not governed by that request, so lower-priority requests can still control it. This lets different requests control different elements at the same time. For example, one request can drive the left stick, another the right stick, and another the triggers without any of them cancelling the others:
+
+```java
+RumbleUtil.RumbleRequest leftStick = new RumbleUtil.RumbleRequest(0.5, 0, 1);
+RumbleUtil.RumbleRequest rightStick = new RumbleUtil.RumbleRequest(0, 0.8, 2);
+RumbleUtil.RumbleRequest triggers = new RumbleUtil.RumbleRequest(0.3, 0.3, 3, true);
+```
 
 ### Using a Request
 
@@ -62,7 +70,7 @@ Requests with the same values are treated as the same request. If two requests h
 
 ### Logging Rumble Requests
 
-Active requests are logged to `RumbleUtil/DriverRumble/Active` and `RumbleUtil/OperatorRumble/Active`.
+The governing request for each element is logged to `RumbleUtil/DriverRumble/Active` and `RumbleUtil/OperatorRumble/Active` as a four-element array ordered left stick, right stick, left trigger, right trigger. An entry is `null` when no request governs that element.
 
 To log the full queue of requests, set a callback for the driver and/or operator controller:
 
@@ -73,7 +81,7 @@ RumbleUtil.setOperatorLoggingCallback(
     queue -> Logger.recordOutput("RumbleUtil/OperatorRumble/Queue", queue));
 ```
 
-Once controllers have been set, the callback is called whenever the queue changes or the controllers are updated. It receives the active requests sorted from highest to lowest priority. The `RumbleRequest` class is a record, so AdvantageKit can log the array directly. The callbacks are optional; without them, the active requests are still logged.
+Once controllers have been set, the callback is called whenever the queue changes or the controllers are updated. It receives the active requests sorted from highest to lowest priority, preserving insertion order for equal priorities. The `RumbleRequest` class is a record, so AdvantageKit can log the array directly. The callbacks are optional; without them, the governing requests are still logged.
 
 ## Guitar Hero Controller
 

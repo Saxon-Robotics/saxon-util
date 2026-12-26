@@ -1,0 +1,165 @@
+package org.saxonrobotics.saxonutil.lib.io.hid;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.wpilib.command3.button.CommandGenericHID;
+import org.wpilib.driverstation.GenericHID;
+import org.wpilib.hardware.hal.HAL;
+
+class RumbleUtilTest {
+  private static final int RUMBLE_SCALE = 65535;
+
+  private static final Field LEFT_RUMBLE = rumbleField("m_leftRumble");
+  private static final Field RIGHT_RUMBLE = rumbleField("m_rightRumble");
+  private static final Field LEFT_TRIGGER_RUMBLE = rumbleField("m_leftTriggerRumble");
+  private static final Field RIGHT_TRIGGER_RUMBLE = rumbleField("m_rightTriggerRumble");
+
+  private final List<RumbleUtil.RumbleRequest> requests = new ArrayList<>();
+  private CommandGenericHID driver;
+  private CommandGenericHID operator;
+
+  @BeforeAll
+  static void initializeHal() {
+    HAL.initialize();
+  }
+
+  @BeforeEach
+  void setUp() {
+    driver = new CommandGenericHID(0);
+    operator = new CommandGenericHID(1);
+    RumbleUtil.setControllers(driver, operator);
+    RumbleUtil.setDriverLoggingCallback(null);
+    RumbleUtil.setOperatorLoggingCallback(null);
+  }
+
+  @AfterEach
+  void tearDown() {
+    for (RumbleUtil.RumbleRequest request : requests) {
+      RumbleUtil.stopDriverRumble(request);
+      RumbleUtil.stopOperatorRumble(request);
+    }
+    requests.clear();
+    RumbleUtil.setDriverLoggingCallback(null);
+    RumbleUtil.setOperatorLoggingCallback(null);
+  }
+
+  private static Field rumbleField(String name) {
+    try {
+      Field field = GenericHID.class.getDeclaredField(name);
+      field.setAccessible(true);
+      return field;
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  private static double readRumble(CommandGenericHID controller, Field field) {
+    try {
+      return field.getInt(controller.getHID()) / (double) RUMBLE_SCALE;
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  private RumbleUtil.RumbleRequest requestDriver(RumbleUtil.RumbleRequest request) {
+    RumbleUtil.requestDriverRumble(request);
+    requests.add(request);
+    return request;
+  }
+
+  private RumbleUtil.RumbleRequest requestOperator(RumbleUtil.RumbleRequest request) {
+    RumbleUtil.requestOperatorRumble(request);
+    requests.add(request);
+    return request;
+  }
+
+  private static void assertRumble(
+      CommandGenericHID controller,
+      double left,
+      double right,
+      double leftTrigger,
+      double rightTrigger) {
+    assertEquals(left, readRumble(controller, LEFT_RUMBLE), 1.0 / RUMBLE_SCALE);
+    assertEquals(right, readRumble(controller, RIGHT_RUMBLE), 1.0 / RUMBLE_SCALE);
+    assertEquals(leftTrigger, readRumble(controller, LEFT_TRIGGER_RUMBLE), 1.0 / RUMBLE_SCALE);
+    assertEquals(rightTrigger, readRumble(controller, RIGHT_TRIGGER_RUMBLE), 1.0 / RUMBLE_SCALE);
+  }
+
+  @Test
+  void elementsAreArbitratedIndependently() {
+    requestDriver(new RumbleUtil.RumbleRequest(0.2, 0, 2));
+    requestDriver(new RumbleUtil.RumbleRequest(0, 0.8, 5));
+    requestDriver(new RumbleUtil.RumbleRequest(0.4, 0, 3, true));
+    requestDriver(new RumbleUtil.RumbleRequest(0, 0.6, 1, true));
+
+    assertRumble(driver, 0.2, 0.8, 0.4, 0.6);
+
+    requestDriver(new RumbleUtil.RumbleRequest(0.9, 0, 4));
+    assertRumble(driver, 0.9, 0.8, 0.4, 0.6);
+
+    requestDriver(new RumbleUtil.RumbleRequest(0.7, 0.7, 10, true));
+    assertRumble(driver, 0.9, 0.8, 0.7, 0.7);
+  }
+
+  @Test
+  void stoppingHigherPriorityRequestRestoresLowerPriorityElement() {
+    requestDriver(new RumbleUtil.RumbleRequest(0.3, 0, 1));
+    requestDriver(new RumbleUtil.RumbleRequest(0, 0.6, 1));
+    var highLeft = requestDriver(new RumbleUtil.RumbleRequest(0.9, 0, 5));
+
+    assertRumble(driver, 0.9, 0.6, 0.0, 0.0);
+
+    RumbleUtil.stopDriverRumble(highLeft);
+    assertRumble(driver, 0.3, 0.6, 0.0, 0.0);
+  }
+
+  @Test
+  void equalPriorityUsesFifoPerElement() {
+    var first = requestDriver(new RumbleUtil.RumbleRequest(0.2, 0, 5));
+    requestDriver(new RumbleUtil.RumbleRequest(0.8, 0, 5));
+
+    assertRumble(driver, 0.2, 0.0, 0.0, 0.0);
+
+    RumbleUtil.stopDriverRumble(first);
+    assertRumble(driver, 0.8, 0.0, 0.0, 0.0);
+  }
+
+  @Test
+  void zeroIntensityDoesNotGovernElement() {
+    requestDriver(new RumbleUtil.RumbleRequest(0.3, 0.4, 1));
+    requestDriver(new RumbleUtil.RumbleRequest(0.9, 0, 5));
+    requestDriver(new RumbleUtil.RumbleRequest(0.2, 0.5, 1, true));
+    requestDriver(new RumbleUtil.RumbleRequest(0.7, 0, 5, true));
+
+    assertRumble(driver, 0.9, 0.4, 0.7, 0.5);
+  }
+
+  @Test
+  void operatorRequestsDoNotAffectDriverController() {
+    requestDriver(new RumbleUtil.RumbleRequest(0.3, 0.4, 1));
+    requestOperator(new RumbleUtil.RumbleRequest(0.8, 0, 2));
+
+    assertRumble(driver, 0.3, 0.4, 0.0, 0.0);
+    assertRumble(operator, 0.8, 0.0, 0.0, 0.0);
+  }
+
+  @Test
+  void loggingSnapshotSortsByPriorityAndKeepsFifoForTies() {
+    List<RumbleUtil.RumbleRequest[]> snapshots = new ArrayList<>();
+    RumbleUtil.setDriverLoggingCallback(snapshots::add);
+
+    var low = requestDriver(new RumbleUtil.RumbleRequest(0.1, 0, 1));
+    var highOld = requestDriver(new RumbleUtil.RumbleRequest(0.9, 0, 5));
+    var highNew = requestDriver(new RumbleUtil.RumbleRequest(0.8, 0, 5));
+
+    RumbleUtil.RumbleRequest[] queue = snapshots.getLast();
+    assertArrayEquals(new RumbleUtil.RumbleRequest[] {highOld, highNew, low}, queue);
+  }
+}
