@@ -103,6 +103,13 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
     }
   }
 
+  /**
+   * Move the pivot to an angle using a specific position request slot.
+   *
+   * @param slot The zero-indexed position request slot.
+   * @param angle The target angle.
+   * @throws IllegalArgumentException if the slot is not valid for the underlying IO
+   */
   public void runPosition(int slot, Angle angle) {
     if (tempCritical) return;
 
@@ -112,6 +119,7 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
     Logger.recordOutput(modeLogKey, mode);
   }
 
+  /** Move the pivot to an angle using the default position request. */
   public void runPosition(Angle angle) {
     runPosition(0, angle);
   }

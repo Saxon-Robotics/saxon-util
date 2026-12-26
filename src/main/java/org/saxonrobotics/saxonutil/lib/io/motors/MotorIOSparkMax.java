@@ -60,6 +60,8 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
    *     array of booleans. Each index in this array should match the index of the desired follower
    *     for which its value should apply to. This value should not be null; if you do not have any
    *     followers, use {@link MotorIOSparkMax(CANPort, int, SparkBaseConfig, double)} instead.
+   * @throws IllegalArgumentException if gearRatio is not finite and positive, if either follower
+   *     array is null, or if the follower arrays have different lengths
    */
   @SuppressWarnings("resource")
   public MotorIOSparkMax(
@@ -131,6 +133,7 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
    * @param gearRatio The ratio of motor rotations to mechanism rotations. For example, if the motor
    *     sits behind a 3:1 reduction, this value should be set to 3.0. If the mechanism is directly
    *     driven, this value should be 1.0.
+   * @throws IllegalArgumentException if gearRatio is not finite and positive
    */
   public MotorIOSparkMax(CANPort canbus, int id, SparkBaseConfig config, double gearRatio) {
     this(canbus, id, config, gearRatio, new int[0], new boolean[0]);
@@ -140,6 +143,9 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
    * Configure this motor to apply a ratio between its encoder and mechanism. Use this if you are
    * using an external encoder for feedback (e.g. alternate/absolute) that is behind a gear ratio
    * and not directly mounted at the mechanism's output shaft.
+   *
+   * @param ratio The ratio of encoder rotations to mechanism rotations.
+   * @throws IllegalArgumentException if ratio is not finite and positive
    */
   public MotorIOSparkMax withFeedbackToMechanismRatio(double ratio) {
     if (!Double.isFinite(ratio) || ratio <= 0) {
@@ -153,6 +159,9 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
   /**
    * Allows the use of MAXMotion with this SPARK MAX. The controller will use {@link
    * com.revrobotics.spark.SparkLowLevel.ControlType#kPosition} by default.
+   *
+   * @param controlType The position control type to use.
+   * @throws IllegalArgumentException if the control type is not supported for position control
    */
   public MotorIOSparkMax withPositionControlType(SparkLowLevel.ControlType controlType) {
     switch (controlType) {
@@ -262,6 +271,8 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
    * @param slot The zero-indexed slot of the request based on the order of configuration. This is
    *     shared between custom requests and callbacks.
    * @param output Output of the motor. This will not take gear ratios into account.
+   * @throws IllegalStateException if no custom requests have been configured for this motor
+   * @throws IllegalArgumentException if the slot is not a valid custom request slot
    */
   @Override
   public void setOutput(int slot, double output) {
@@ -276,16 +287,6 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
               + customRequests.size());
     }
     customRequests.get(slot).apply(leader, output);
-  }
-
-  /**
-   * Run a configured custom callback.
-   *
-   * @param slot The zero-indexed slot of the request based on the order of configuration.
-   */
-  @Override
-  public void runCallback(int slot) {
-    setOutput(slot, 0);
   }
 
   @Override
@@ -332,6 +333,7 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
    *
    * @param sensorToMechanismRatio The ratio of encoder rotations to mechanism rotations. For
    *     example, if the encoder sits behind a 3:1 gear reduction, this value should be 3.0.
+   * @throws IllegalArgumentException if sensorToMechanismRatio is not finite and positive
    */
   public EncoderIO getAbsoluteEncoder(double sensorToMechanismRatio) {
     if (!Double.isFinite(sensorToMechanismRatio) || sensorToMechanismRatio <= 0) {

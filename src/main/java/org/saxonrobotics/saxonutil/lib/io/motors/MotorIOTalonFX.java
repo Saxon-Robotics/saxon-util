@@ -225,6 +225,13 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
     setPosition(0, angle);
   }
 
+  /**
+   * Set the target position using one of the configured position requests.
+   *
+   * @param slot The zero-indexed position request slot.
+   * @param angle The target position.
+   * @throws IllegalArgumentException if the slot is not a valid position request slot
+   */
   @Override
   public void setPosition(int slot, Angle angle) {
     configurePositionControl();
@@ -248,6 +255,11 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
    * This method is designed to allow using other compatible ControlRequest types from the Phoenix 6
    * API with this motor that are not explicitly offered in the {@link Builder} methods. This method
    * may also be used to call user-defined callbacks that require the raw motor object.
+   *
+   * @param slot The zero-indexed custom request slot.
+   * @param output The output passed to the custom request.
+   * @throws IllegalStateException if no custom requests have been configured for this motor
+   * @throws IllegalArgumentException if the slot is not a valid custom request slot
    */
   @Override
   public void setOutput(int slot, double output) {
@@ -262,12 +274,6 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
               + customRequests.length);
     }
     customRequests[slot].apply(leader, output);
-  }
-
-  /** This method may be used to call user-defined callbacks that require the raw motor object. */
-  @Override
-  public void runCallback(int slot) {
-    setOutput(slot, 0);
   }
 
   @Override
@@ -372,7 +378,37 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
       return this;
     }
 
+    public Builder addControlRequest(DynamicMotionMagicVoltage request) {
+      positionRequests.add((leader, angle) -> leader.setControl(request.withPosition(angle)));
+      return this;
+    }
+
+    public Builder addControlRequest(MotionMagicTorqueCurrentFOC request) {
+      positionRequests.add((leader, angle) -> leader.setControl(request.withPosition(angle)));
+      return this;
+    }
+
+    public Builder addControlRequest(DynamicMotionMagicTorqueCurrentFOC request) {
+      positionRequests.add((leader, angle) -> leader.setControl(request.withPosition(angle)));
+      return this;
+    }
+
     public Builder addControlRequest(MotionMagicExpoVoltage request) {
+      positionRequests.add((leader, angle) -> leader.setControl(request.withPosition(angle)));
+      return this;
+    }
+
+    public Builder addControlRequest(DynamicMotionMagicExpoVoltage request) {
+      positionRequests.add((leader, angle) -> leader.setControl(request.withPosition(angle)));
+      return this;
+    }
+
+    public Builder addControlRequest(MotionMagicExpoTorqueCurrentFOC request) {
+      positionRequests.add((leader, angle) -> leader.setControl(request.withPosition(angle)));
+      return this;
+    }
+
+    public Builder addControlRequest(DynamicMotionMagicExpoTorqueCurrentFOC request) {
       positionRequests.add((leader, angle) -> leader.setControl(request.withPosition(angle)));
       return this;
     }

@@ -176,14 +176,14 @@ RollerIO io =
 Roller roller = new Roller("Gripper", io);
 
 // Run the custom request at 50% output
-roller.getIO().setOutput(0, 0.5);
+roller.runCustom(0, 0.5);
 
 // Run the callback
-roller.getIO().runCallback(1);
+roller.runCallback(1);
 ```
 
-Requests and callbacks share the same set of indices, which are numbered from zero in the order that they are added.
+Requests and callbacks share the same set of indices, which are numbered from zero in the order that they are added. The mechanism methods `runCustom(slot, output)` and `runCallback(slot)` run the configured request or callback directly, so you do not need to access the IO object with `getIO()`. `runCallback` calls the configured callback with an output of `0.0`, which callbacks added with `addCallback` ignore.
 
-:::danger
-Custom requests bypass [over-temperature protection](../mechanisms/common.md#over-temperature-protection), do not update the logged control mode, and do not apply gear ratios to their output.
+:::info
+Custom requests respect [over-temperature protection](../mechanisms/common.md#over-temperature-protection) and log the mechanism's control mode as `CUSTOM`, but do not automatically apply gear ratios to their output.
 :::

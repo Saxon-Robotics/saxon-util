@@ -82,7 +82,7 @@ public static final TalonFXConfiguration MOTOR_CONFIG =
 
 ## Position Requests
 
-Position control uses a `PositionVoltage` request by default. Other types can be selected using the builder. For example, an elevator often uses Motion Magic to follow a smooth profile:
+Position control uses a `PositionVoltage` request by default. Other types can be selected using the builder. For example, an elevator often uses [Motion Magic®](https://v6.docs.ctr-electronics.com/en/stable/docs/api-reference/device-specific/talonfx/motion-magic.html) to follow a smooth profile:
 
 ```java
 LinearSystemIO io =
@@ -107,13 +107,60 @@ PivotIO io =
         .build();
 ```
 
-The supported types are `PositionVoltage`, `MotionMagicVoltage`, and `MotionMagicExpoVoltage`. Requests are numbered from zero in the order that they are added. The request at index 0 is used by default, and a `Pivot` can [select another request](../mechanisms/pivot.mdx#using-multiple-position-requests) by providing its index.
+The supported position request types include `PositionVoltage`, `MotionMagicVoltage`, and `MotionMagicExpoVoltage`, as well as their `TorqueCurrentFOC` and `Dynamic` variants. Requests are numbered from zero in the order that they are added. The request at index 0 is used by default, and a `Pivot` can [select another request](../mechanisms/pivot.mdx#using-multiple-position-requests) by providing its index.
 
 :::note
 The index of a request is separate from its gain slot. In the example above, `withSlot(1)` selects the gains from `Slot1` of the configuration.
 :::
 
-Velocity control always uses a `VelocityVoltage` request with the gains from `Slot0`.
+### Dynamic Motion Magic®
+
+`DynamicMotionMagicVoltage` lets you change the Motion Magic profile at runtime by modifying the saved request before running position again. Save the same request object that is passed to the builder, change its velocity, acceleration, or jerk, and the next `runPosition` call will use the updated values:
+
+```java
+private final DynamicMotionMagicVoltage elevatorRequest =
+    new DynamicMotionMagicVoltage(
+        Rotations.of(0), // Initial position, replaced by runPosition
+        RotationsPerSecond.of(1.0), // Cruise velocity
+        RotationsPerSecondPerSecond.of(2.0)); // Acceleration
+```
+
+```java
+LinearSystemIO io =
+    new MotorIOTalonFX.Builder(
+            Constants.CANConstants.SUPERSTRUCTURE,
+            Constants.CANConstants.ELEVATOR_LEFT,
+            ElevatorConstants.MOTOR_CONFIG)
+        .addControlRequest(elevatorRequest) // Index 0
+        .build();
+LinearSystem elevator =
+    new LinearSystem.Builder("Elevator", io)
+        .configureMotionConversion(
+            ElevatorConstants.NUM_STAGES, ElevatorConstants.DRUM_RADIUS)
+        .build();
+
+// Slow down the profile for the next movement
+elevatorRequest
+    .withVelocity(RotationsPerSecond.of(0.5))
+    .withAcceleration(RotationsPerSecondPerSecond.of(1.0));
+
+// Uses the updated cruise velocity and acceleration
+elevator.runPosition(Meters.of(0.5));
+
+// Change the profile again before another movement
+elevatorRequest
+    .withVelocity(RotationsPerSecond.of(2.0))
+    .withJerk(8.0);
+elevator.runPosition(Meters.of(1.2));
+```
+
+The Phoenix request methods such as `withVelocity`, `withAcceleration`, and `withJerk` modify the request in place and return the same object. Because `MotorIOTalonFX` keeps a reference to that saved object and calls `withPosition` on it each time a position is requested, the updated profile values are sent with the next position command. Modify the same saved instance rather than replacing it with a new object, since the motor keeps using the instance that was passed to the builder.
+
+:::info
+[Dynamic Motion Magic®](https://v6.docs.ctr-electronics.com/en/stable/docs/api-reference/device-specific/talonfx/motion-magic.html#dynamic-motion-magic) requires [Phoenix Pro](https://v6.docs.ctr-electronics.com/en/stable/docs/licensing/what-is-licensing.html) and the device to be on a CANivore CAN bus.
+:::
+
+Velocity control always uses a `VelocityVoltage` request with the gains from `Slot0`. To use a different request for velocity, add a [custom control request](#custom-control-requests).
 
 ## Using a CANcoder
 
@@ -144,7 +191,7 @@ Pivot pivot = new Pivot("Arm", pivotIO, encoderIO);
 See the [example arm subsystem](../mechanisms/pivot.mdx#example-subsystem) for the complete code.
 
 :::info
-The `FusedCANcoder` feedback source requires [Phoenix Pro](https://v6.docs.ctr-electronics.com). Use `RemoteCANcoder` if your devices are not licensed.
+The `FusedCANcoder` feedback source requires [Phoenix Pro](https://v6.docs.ctr-electronics.com/en/stable/docs/licensing/what-is-licensing.html). If your devices are not licensed, they will fall back to `RemoteCANcoder`.
 :::
 
 :::tip
@@ -171,16 +218,16 @@ RollerIO io =
 Roller roller = new Roller("Gripper", io);
 
 // Run the custom request with an output of 40 amps
-roller.getIO().setOutput(0, 40.0);
+roller.runCustom(0, 40.0);
 
 // Run the callback
-roller.getIO().runCallback(1);
+roller.runCallback(1);
 ```
 
-Custom requests and callbacks share the same set of indices, which is separate from the indices of position requests.
+Custom requests and callbacks share the same set of indices, which is separate from the indices of position requests. The mechanism methods `runCustom(slot, output)` and `runCallback(slot)` run the configured request or callback directly, so you do not need to access the IO object with `getIO()`. `runCallback` calls the configured callback with an output of `0.0`, which callbacks added with `addCallback` ignore.
 
-:::danger
-Custom requests bypass [over-temperature protection](../mechanisms/common.md#over-temperature-protection) and do not update the logged control mode.
+:::info
+Custom requests respect [over-temperature protection](../mechanisms/common.md#over-temperature-protection) and log the mechanism's control mode as `CUSTOM`.
 :::
 
 ## Signal Update Frequency

@@ -64,7 +64,7 @@ Mechanisms monitor the temperature of every motor, including followers, to preve
 | Above 60°C | A medium priority alert is displayed |
 | Above 75°C | A high priority alert is displayed and the mechanism is **stopped** |
 
-While the temperature is above 75°C, all requests to the mechanism are ignored. Use the `isTempCritical()` method to check for this condition.
+While the temperature is above 75°C, all requests to the mechanism are ignored, including custom requests sent with `runCustom` or `runCallback`. Use the `isTempCritical()` method to check for this condition.
 
 :::warning
 The previous request is not resumed when the motor cools down. Commands that only send a request once, such as `startEnd`, must be scheduled again.
@@ -90,10 +90,10 @@ We recommend using alerts to warn the drive team when a motor is disconnected. C
 
 ```java
 private final Alert topDisconnectedAlert =
-    new Alert("Gripper/TopDisconnected", "Top gripper motor disconnected.", Alert.Level.HIGH);
+    new Alert("Gripper", "topDisconnected", "Top gripper motor disconnected.", Alert.Level.HIGH);
 private final Alert bottomDisconnectedAlert =
     new Alert(
-        "Gripper/BottomDisconnected", "Bottom gripper motor disconnected.", Alert.Level.HIGH);
+        "Gripper", "bottomDisconnected", "Bottom gripper motor disconnected.", Alert.Level.HIGH);
 
 @Override
 public void periodic() {
@@ -104,7 +104,7 @@ public void periodic() {
 ```
 
 :::warning
-The first argument of an alert is its ID. Each ID must be unique, and must not match the name of a mechanism.
+The first argument of an alert is its ID if using the 3-arg constructor, or the second argument if using the 4-arg constructor. Each ID must be unique, and must not match the name of a mechanism.
 :::
 
 ## Logged Fields
@@ -127,8 +127,8 @@ Every mechanism must have a unique name. Names are used for alerts as well as lo
 
 ## Accessing the IO Object
 
-The `getIO()` method returns the IO object of the mechanism. This is useful for running [custom control requests](../hardware/talonfx.md#custom-control-requests).
+The `getIO()` method returns the IO object of the mechanism. This is useful for calling IO methods directly or implementing custom IO behavior. To run [custom control requests](../hardware/talonfx.md#custom-control-requests), use the mechanism's `runCustom(slot, output)` and `runCallback(slot)` methods instead. See the custom control request sections for [TalonFX](../hardware/talonfx.md#custom-control-requests) and [SPARK MAX](../hardware/sparkmax.md#custom-control-requests).
 
-:::danger
-Requests sent directly to the IO object bypass over-temperature protection.
+:::warning
+Requests sent directly to the IO object do not update the logged control mode. Prefer the mechanism methods such as `runCustom` and `runCallback` when possible.
 :::

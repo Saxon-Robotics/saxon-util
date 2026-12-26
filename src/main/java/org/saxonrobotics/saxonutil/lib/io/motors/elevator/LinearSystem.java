@@ -63,6 +63,11 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     }
   }
 
+  /**
+   * Move the mechanism to a rotational position.
+   *
+   * @param angle The target angle.
+   */
   public void runPosition(Angle angle) {
     if (tempCritical) return;
 
@@ -72,14 +77,27 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     Logger.recordOutput(modeLogKey, mode);
   }
 
+  /**
+   * Move the mechanism to a linear position.
+   *
+   * @param position The target height.
+   * @throws IllegalStateException if {@link LinearSystem.Builder#configureMotionConversion} was not
+   *     called and custom position functions were not configured
+   */
   public void runPosition(Distance position) {
     if (distanceToAngle == null) {
       throw new IllegalStateException(
-          "Drum radius or custom position function must be set in the builder in order to use linear position requests");
+          "Motion conversion or custom position functions must be configured in the builder in order to use linear position requests");
     }
     runPosition(distanceToAngle.apply(position));
   }
 
+  /**
+   * Run the mechanism at a velocity.
+   *
+   * @param rps The target velocity in mechanism rotations per second.
+   * @throws IllegalStateException if the underlying IO does not support velocity control
+   */
   public void runVelocity(double rps) {
     if (tempCritical) return;
 
@@ -101,10 +119,17 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     return inputs.positionRad;
   }
 
+  /**
+   * Returns the current linear position of the mechanism.
+   *
+   * @return The current height.
+   * @throws IllegalStateException if {@link LinearSystem.Builder#configureMotionConversion} was not
+   *     called and custom position functions were not configured
+   */
   public Distance getHeight() {
     if (angleToDistance == null) {
       throw new IllegalStateException(
-          "Drum radius or custom position function must be set in the builder in order to get linear position");
+          "Motion conversion or custom position functions must be configured in the builder in order to get linear position");
     }
     return angleToDistance.apply(getPosition());
   }
@@ -154,6 +179,8 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
      * @param drumRadiusMeters The drum radius of this elevator. This is typically the radius of the
      *     sprocket.
      * @return The modified {@link Builder} object for method chaining.
+     * @throws IllegalArgumentException if numStages is not positive or drumRadiusMeters is not
+     *     finite and positive
      */
     public Builder configureMotionConversion(int numStages, double drumRadiusMeters) {
       if (numStages <= 0) {
@@ -185,11 +212,15 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     /**
      * Automatically set up visualization for this mechanism. The number of stages and drum radius
      * must be set in order for this method to work.
+     *
+     * @return The modified {@link Builder} object for method chaining.
+     * @throws IllegalStateException if {@link LinearSystem.Builder#configureMotionConversion} was
+     *     not called and custom position functions were not configured
      */
     public Builder enableVisualization() {
       if (angleToDistance == null) {
         throw new IllegalStateException(
-            "Drum radius or custom position functions must be set in the builder in order to visualize the mechanism");
+            "Motion conversion or custom position functions must be configured in the builder in order to visualize the mechanism");
       }
       visualized = true;
       return this;

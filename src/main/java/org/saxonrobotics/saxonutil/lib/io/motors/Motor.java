@@ -89,6 +89,35 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     Logger.recordOutput(modeLogKey, mode);
   }
 
+  /**
+   * Set the output of the motor using a configured custom request.
+   *
+   * @param slot The zero-indexed slot of the request based on the order of configuration. This is
+   *     shared between custom requests and callbacks.
+   * @param output Output of the motor. This will not take gear ratios into account.
+   * @throws IllegalStateException if the underlying IO has no configured custom requests
+   * @throws IllegalArgumentException if the slot is not a valid configured custom request slot
+   */
+  public void runCustom(int slot, double output) {
+    if (tempCritical) return;
+
+    io.setOutput(slot, output);
+    mode = MotorIO.MotorIOMode.CUSTOM;
+    Logger.recordOutput(modeLogKey, mode);
+  }
+
+  /**
+   * Run a configured custom callback.
+   *
+   * @param slot The zero-indexed slot of the request based on the order of configuration. This is
+   *     shared between custom requests and callbacks.
+   * @throws IllegalStateException if the underlying IO has no configured custom requests
+   * @throws IllegalArgumentException if the slot is not a valid configured custom request slot
+   */
+  public void runCallback(int slot) {
+    runCustom(slot, 0.0);
+  }
+
   public void stop() {
     if (brakeDurNeutral.getAsBoolean()) {
       io.brake();
@@ -100,6 +129,13 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     Logger.recordOutput(modeLogKey, mode);
   }
 
+  /**
+   * Returns the position reported by the external absolute encoder.
+   *
+   * @param refresh Whether to refresh the encoder inputs before reading.
+   * @return The absolute encoder position.
+   * @throws IllegalStateException if this mechanism has no absolute encoder
+   */
   public Angle getAbsolutePosition(boolean refresh) {
     if (encoderIO == null) {
       throw new IllegalStateException("This mechanism has no absolute encoder");
@@ -111,6 +147,12 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     return encoderInputs.absolutePosition;
   }
 
+  /**
+   * Returns the cached position reported by the external absolute encoder.
+   *
+   * @return The absolute encoder position.
+   * @throws IllegalStateException if this mechanism has no absolute encoder
+   */
   public Angle getAbsolutePosition() {
     return getAbsolutePosition(false);
   }

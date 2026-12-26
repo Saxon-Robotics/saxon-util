@@ -143,6 +143,12 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     isClosedLoop = true;
   }
 
+  /**
+   * Run the mechanism at a velocity.
+   *
+   * @param rps The target velocity in mechanism rotations per second.
+   * @throws IllegalStateException if this simulation was created without a velocity PID controller
+   */
   @Override
   public void setVelocity(double rps) {
     if (velocityController == null) {
