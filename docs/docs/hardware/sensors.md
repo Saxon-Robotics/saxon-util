@@ -86,7 +86,7 @@ public class Trader extends Subsystem {
 ```
 
 :::info
-saxon-util does not currently include a hardware implementation of `DistanceSensorIO`. Support for the LaserCAN is disabled in the current version.
+saxon-util does not currently include a hardware implementation of `DistanceSensorIO`. Support for the LaserCAN is disabled in the current version, but will be added soon.
 :::
 
 ### Simulating a Beam Break

@@ -1,12 +1,12 @@
 package first.robot.subsystems.example;
 
-import static org.saxonrobotics.saxonutil.examples.Constants.CANConstants;
+import static first.robot.Constants.CANConstants;
 import static org.wpilib.units.Units.*;
 
 import com.ctre.phoenix6.controls.MotionMagicVoltage;
 import com.ctre.phoenix6.controls.PositionVoltage;
 import com.ctre.phoenix6.signals.MotorAlignmentValue;
-import org.saxonrobotics.saxonutil.examples.Constants;
+import first.robot.Constants;
 import org.saxonrobotics.saxonutil.lib.io.motors.MotorIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOSparkMax;
 import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOTalonFX;

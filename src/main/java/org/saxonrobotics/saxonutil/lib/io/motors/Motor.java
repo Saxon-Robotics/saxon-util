@@ -62,9 +62,12 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
       Logger.processInputs(encoderLogKey, encoderInputs);
     }
 
-    double highestTemp = inputs.tempCelsius;
+    double highestTemp =
+        Double.isFinite(inputs.tempCelsius) ? inputs.tempCelsius : Double.NEGATIVE_INFINITY;
     for (double temp : inputs.followerTempCelsius) {
-      highestTemp = Math.max(highestTemp, temp);
+      if (Double.isFinite(temp)) {
+        highestTemp = Math.max(highestTemp, temp);
+      }
     }
     if (highestTemp > 75.0) {
       tempCritical = true;
@@ -78,6 +81,11 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     }
   }
 
+  /**
+   * Runs the motor(s) at a specified voltage.
+   *
+   * @param volts The voltage to apply, typically between -12 and 12 volts.
+   */
   public void runVoltage(double volts) {
     if (tempCritical) return;
 
@@ -86,6 +94,36 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     Logger.recordOutput(modeLogKey, mode);
   }
 
+  /**
+   * Set the output of the motor using a configured custom request.
+   *
+   * @param slot The zero-indexed slot of the request based on the order of configuration. This is
+   *     shared between custom requests and callbacks.
+   * @param output Output of the motor. This will not take gear ratios into account.
+   * @throws IllegalStateException if the underlying IO has no configured custom requests
+   * @throws IllegalArgumentException if the slot is not a valid configured custom request slot
+   */
+  public void runCustom(int slot, double output) {
+    if (tempCritical) return;
+
+    io.setOutput(slot, output);
+    mode = MotorIO.MotorIOMode.CUSTOM;
+    Logger.recordOutput(modeLogKey, mode);
+  }
+
+  /**
+   * Run a configured custom callback.
+   *
+   * @param slot The zero-indexed slot of the request based on the order of configuration. This is
+   *     shared between custom requests and callbacks.
+   * @throws IllegalStateException if the underlying IO has no configured custom requests
+   * @throws IllegalArgumentException if the slot is not a valid configured custom request slot
+   */
+  public void runCallback(int slot) {
+    runCustom(slot, 0.0);
+  }
+
+  /** Stops the motor using the configured neutral mode (brake or coast). */
   public void stop() {
     if (brakeDurNeutral.getAsBoolean()) {
       io.brake();
@@ -97,9 +135,16 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     Logger.recordOutput(modeLogKey, mode);
   }
 
+  /**
+   * Returns the position reported by the external absolute encoder.
+   *
+   * @param refresh Whether to refresh the encoder inputs before reading.
+   * @return The absolute encoder position.
+   * @throws IllegalStateException if this mechanism has no absolute encoder
+   */
   public Angle getAbsolutePosition(boolean refresh) {
     if (encoderIO == null) {
-      throw new IllegalStateException("This mechanism has no absolute encoder!");
+      throw new IllegalStateException("This mechanism has no absolute encoder");
     }
     if (refresh) {
       encoderIO.updateInputs(encoderInputs);
@@ -108,34 +153,56 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
     return encoderInputs.absolutePosition;
   }
 
+  /**
+   * Returns the cached position reported by the external absolute encoder.
+   *
+   * @return The absolute encoder position.
+   * @throws IllegalStateException if this mechanism has no absolute encoder
+   */
   public Angle getAbsolutePosition() {
     return getAbsolutePosition(false);
   }
 
+  /** Returns whether the external encoder is connected. */
   public boolean isEncoderConnected() {
     return encoderInputs.connected;
   }
 
+  /** Returns whether the leader motor is connected. */
   public boolean isConnected() {
     return inputs.connected;
   }
 
+  /** Returns the voltage currently applied to the motor. */
   public double getAppliedVoltage() {
     return inputs.appliedVoltage;
   }
 
+  /** Returns the stator current of the leader motor in amps. */
   public double getStatorCurrentAmps() {
     return inputs.statorCurrentAmps;
   }
 
+  /** Returns the temperature of the leader motor in degrees Celsius. */
   public double getTempCelsius() {
     return inputs.tempCelsius;
   }
 
+  /**
+   * Returns whether each follower motor is connected.
+   *
+   * @return An array of connection states, ordered by the order the followers were configured
+   */
   public boolean[] getFollowerConnected() {
     return inputs.followerConnected;
   }
 
+  /**
+   * Returns the temperature of each follower motor.
+   *
+   * @return An array of temperatures in degrees Celsius, ordered by the order the followers were
+   *     configured
+   */
   public double[] getFollowerTempCelsius() {
     return inputs.followerTempCelsius;
   }
