@@ -76,7 +76,6 @@ public class Pivot extends Motor<PivotIO, PivotIOInputsAutoLogged> {
    */
   public Pivot enableVisualization(
       boolean inverted, Supplier<Translation3d> translation, Supplier<Rotation3d> rotation) {
-    if (translation == null) return this;
     if (rotation == null) {
       rotation = () -> Rotation3d.ZERO;
     }

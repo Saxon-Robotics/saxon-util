@@ -62,11 +62,14 @@ public abstract class Motor<T extends MotorIO, U extends MotorIO.MotorIOInputs> 
       Logger.processInputs(encoderLogKey, encoderInputs);
     }
 
-    double highestTemp = inputs.tempCelsius;
+    double highestTemp =
+        Double.isFinite(inputs.tempCelsius) ? inputs.tempCelsius : Double.NEGATIVE_INFINITY;
     for (double temp : inputs.followerTempCelsius) {
-      highestTemp = Math.max(highestTemp, temp);
+      if (Double.isFinite(temp)) {
+        highestTemp = Math.max(highestTemp, temp);
+      }
     }
-    if (Double.isFinite(highestTemp) && highestTemp > 75.0) {
+    if (highestTemp > 75.0) {
       tempCritical = true;
       stop();
       tempFault.set(true);

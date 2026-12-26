@@ -164,6 +164,9 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     if (profiledPID != null) {
       profiledPID.reset(angle.in(Rotations), 0.0);
     }
+    if (velocityController != null) {
+      velocityController.reset();
+    }
     lastSetpointVelocityRPS = 0.0;
   }
 

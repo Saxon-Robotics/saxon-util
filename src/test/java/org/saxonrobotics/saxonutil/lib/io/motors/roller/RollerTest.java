@@ -192,6 +192,44 @@ class RollerTest {
   }
 
   @Test
+  void nanLeaderTemperatureIsIgnored() {
+    var io = new FakeRollerIO();
+    io.numFollowers = 1;
+    io.tempCelsius = Double.NaN;
+    io.followerTempCelsius = 40.0;
+    var roller = new Roller(name(), io);
+
+    roller.periodic();
+
+    assertFalse(roller.isTempCritical(), "NaN temperature should be ignored");
+    roller.runVoltage(6.0);
+    assertEquals(6.0, io.lastVoltage, 1e-9);
+
+    io.followerTempCelsius = 80.0;
+    roller.periodic();
+    assertTrue(roller.isTempCritical(), "NaN leader should not mask a hot follower");
+  }
+
+  @Test
+  void nanFollowerTemperatureIsIgnored() {
+    var io =
+        new FakeRollerIO() {
+          @Override
+          public void updateInputs(RollerIOInputs inputs) {
+            super.updateInputs(inputs);
+            inputs.followerTempCelsius[0] = Double.NaN;
+          }
+        };
+    io.numFollowers = 1;
+    io.tempCelsius = 30.0;
+    var roller = new Roller(name(), io);
+
+    roller.periodic();
+
+    assertFalse(roller.isTempCritical(), "NaN follower temperature should be ignored");
+  }
+
+  @Test
   void readsLoggedInputs() {
     var io = new FakeRollerIO();
     var roller = new Roller(name(), io);

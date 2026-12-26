@@ -189,9 +189,11 @@ The update frequency of each signal can be changed to reduce CAN bus utilization
 
 | Signals | Default | Builder Method |
 |---|---|---|
-| Position and velocity | 100 Hz | `setSignalUpdateFrequency` (first argument) |
-| Voltage, current, and temperature | 50 Hz | `setSignalUpdateFrequency` (second argument) |
+| Position and voltage | 100 Hz | `setSignalUpdateFrequency` (first argument) |
+| Velocity, current, and temperature | 50 Hz | `setSignalUpdateFrequency` (second argument) |
 | All other signals | 4 Hz | `setOptimizedSignalFrequency` |
+
+Voltage is kept at the primary frequency so follower motors can match the leader's output. Position is configured at the primary frequency when position control is enabled.
 
 ```java
 RollerIO io =

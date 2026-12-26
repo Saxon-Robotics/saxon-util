@@ -12,7 +12,6 @@ import com.revrobotics.spark.config.SparkBaseConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
@@ -197,8 +196,10 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
 
     for (int i = 0; i < followers.length; i++) {
       var temperature = followers[i].getMotorTemperature();
-      inputs.followerTempCelsius[i] = temperature.get();
       inputs.followerConnected[i] = temperature.isValid();
+      if (inputs.followerConnected[i]) {
+        inputs.followerTempCelsius[i] = temperature.get();
+      }
     }
   }
 
@@ -269,7 +270,10 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
     }
     if (slot < 0 || slot >= customRequests.size()) {
       throw new IllegalArgumentException(
-          "Invalid custom request slot " + slot + "; expected 0 <= slot < " + customRequests.size());
+          "Invalid custom request slot "
+              + slot
+              + "; expected 0 <= slot < "
+              + customRequests.size());
     }
     customRequests.get(slot).apply(leader, output);
   }

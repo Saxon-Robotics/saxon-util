@@ -15,13 +15,11 @@ import com.ctre.phoenix6.signals.FeedbackSensorSourceValue;
 import com.ctre.phoenix6.signals.MotorAlignmentValue;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.saxonrobotics.saxonutil.lib.io.motors.elevator.LinearSystemIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIOCANcoder;
-import org.wpilib.system.Notifier;
 import org.wpilib.units.measure.*;
 import org.wpilib.util.Pair;
 
@@ -46,7 +44,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
   private final CoastOut coastRequest = new CoastOut();
   private final StaticBrake brakeRequest = new StaticBrake();
 
-  private final double primarySignalUpdateFreqHz;
+  private final double positionSignalFreqHz;
   private final StatusSignal<Angle> position;
   private final StatusSignal<AngularVelocity> velocity;
   private final StatusSignal<Voltage> voltage;
@@ -54,8 +52,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
   private final StatusSignal<Temperature> temp;
   private final BaseStatusSignal[] followerTemps;
 
-  private final AtomicReference<Angle> angleResetVal = new AtomicReference<>();
-  private Notifier resetPosition;
+  private boolean positionConfigured;
 
   @SuppressWarnings("resource")
   private MotorIOTalonFX(
@@ -101,10 +98,10 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
       followerTemps[i] = followers[i].getDeviceTemp();
     }
     // Register status signals
-    this.primarySignalUpdateFreqHz = primarySignalUpdateFreq;
-    velocity.setUpdateFrequency(primarySignalUpdateFreq);
+    this.positionSignalFreqHz = primarySignalUpdateFreq;
+    voltage.setUpdateFrequency(primarySignalUpdateFreq);
     BaseStatusSignal.setUpdateFrequencyForAll(
-        secondarySignalUpdateFreq, voltage, statorCurrent, temp);
+        secondarySignalUpdateFreq, velocity, statorCurrent, temp);
     BaseStatusSignal.setUpdateFrequencyForAll(secondarySignalUpdateFreq, followerTemps);
     leader.optimizeBusUtilization(optimizedSignalUpdateFreq);
     ParentDevice.optimizeBusUtilizationForAll(optimizedSignalUpdateFreq, followers);
@@ -150,7 +147,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
         followerIds,
         followerAlignments,
         new PositionRequest[0],
-        new ControlRequest[0],
+        null,
         null,
         100.0,
         50.0,
@@ -225,8 +222,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
 
   @Override
   public void setPosition(Angle angle) {
-    configurePositionControl();
-    positionRequests[0].apply(leader, angle);
+    setPosition(0, angle);
   }
 
   @Override
@@ -234,7 +230,10 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
     configurePositionControl();
     if (slot < 0 || slot >= positionRequests.length) {
       throw new IllegalArgumentException(
-          "Invalid position request slot " + slot + "; expected 0 <= slot < " + positionRequests.length);
+          "Invalid position request slot "
+              + slot
+              + "; expected 0 <= slot < "
+              + positionRequests.length);
     }
     positionRequests[slot].apply(leader, angle);
   }
@@ -257,7 +256,10 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
     }
     if (slot < 0 || slot >= customRequests.length) {
       throw new IllegalArgumentException(
-          "Invalid custom request slot " + slot + "; expected 0 <= slot < " + customRequests.length);
+          "Invalid custom request slot "
+              + slot
+              + "; expected 0 <= slot < "
+              + customRequests.length);
     }
     customRequests[slot].apply(leader, output);
   }
@@ -280,8 +282,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
 
   @Override
   public void resetPosition(Angle angle) {
-    angleResetVal.set(angle);
-    resetPosition.startSingle(0);
+    leader.setPosition(angle, 0.0);
   }
 
   @Override
@@ -291,10 +292,6 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
 
   @Override
   public void close() {
-    if (resetPosition != null) {
-      resetPosition.stop();
-      resetPosition.close();
-    }
     leader.close();
     for (TalonFX follower : followers) {
       follower.close();
@@ -318,7 +315,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
   }
 
   private void configurePositionControl() {
-    if (resetPosition != null) return;
+    if (positionConfigured) return;
     if (positionRequests == null || positionRequests.length == 0) {
       PositionVoltage defaultRequest = new PositionVoltage(0);
       positionRequests =
@@ -326,8 +323,8 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
             (leader, angle) -> leader.setControl(defaultRequest.withPosition(angle))
           };
     }
-    position.setUpdateFrequency(primarySignalUpdateFreqHz);
-    resetPosition = new Notifier(() -> leader.setPosition(angleResetVal.get()));
+    position.setUpdateFrequency(positionSignalFreqHz);
+    positionConfigured = true;
   }
 
   private void configureVelocityControl() {
@@ -412,10 +409,10 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
     /**
      * Manually set the update frequency of the status signals.
      *
-     * @param primaryFreqHz Frequency (in hertz) to set the primary signals used in closed loop
-     *     control (position, velocity)
-     * @param secondaryFreqHz Frequency (in hertz) to set the secondary signals used for logging
-     *     motor status (voltage, current, temp)
+     * @param primaryFreqHz Frequency (in hertz) for primary signals: position and voltage. Voltage
+     *     is kept at this rate so follower motors can match the leader's output.
+     * @param secondaryFreqHz Frequency (in hertz) for secondary signals used for logging motor
+     *     status: velocity, current, temperature, and follower temperatures.
      */
     public Builder setSignalUpdateFrequency(double primaryFreqHz, double secondaryFreqHz) {
       this.primarySignalUpdateFreq = primaryFreqHz;
@@ -444,6 +441,12 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
         followerIds[i] = followers.get(i).getFirst();
         followerAlignments[i] = followers.get(i).getSecond();
       }
+      ControlRequest[] customRequestsArr;
+      if (customRequests.isEmpty()) {
+        customRequestsArr = null;
+      } else {
+        customRequestsArr = customRequests.toArray(new ControlRequest[0]);
+      }
       return new MotorIOTalonFX(
           canbus,
           id,
@@ -451,7 +454,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
           followerIds,
           followerAlignments,
           positionRequests.toArray(new PositionRequest[0]),
-          customRequests.toArray(new ControlRequest[0]),
+          customRequestsArr,
           encoder,
           primarySignalUpdateFreq,
           secondarySignalUpdateFreq,

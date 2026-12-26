@@ -58,5 +58,6 @@ public class PivotIOSim extends MotorIOSim implements PivotIO {
   @Override
   public void resetPosition(Angle angle) {
     sim.setState(angle.in(Radians), 0.0);
+    pid.reset();
   }
 }
