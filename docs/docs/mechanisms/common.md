@@ -127,8 +127,8 @@ Every mechanism must have a unique name. Names are used for alerts as well as lo
 
 ## Accessing the IO Object
 
-The `getIO()` method returns the IO object of the mechanism. This is useful for calling IO methods directly or implementing custom IO behavior. To run [custom control requests](../hardware/talonfx.md#custom-control-requests), use the mechanism's `runCustom(slot, output)` and `runCallback(slot)` methods instead. See the custom control request sections for [TalonFX](../hardware/talonfx.md#custom-control-requests) and [SPARK MAX](../hardware/sparkmax.md#custom-control-requests).
+The `getIO()` method returns the IO object of the mechanism. This can be used to call IO methods directly or implement custom IO behavior. To run [custom control requests](../hardware/talonfx.md#custom-control-requests), use the mechanism's `runCustom(slot, output)` and `runCallback(slot)` methods instead. See the custom control request sections for [TalonFX](../hardware/talonfx.md#custom-control-requests) and [SPARK MAX](../hardware/sparkmax.md#custom-control-requests).
 
-:::warning
-Requests sent directly to the IO object do not update the logged control mode. Prefer the mechanism methods such as `runCustom` and `runCallback` when possible.
+:::danger
+Direct IO calls risk breaking replay determinism if not handled correctly, may conflict with over-temperature protection, and do not update the logged control mode. Prefer the mechanism methods when possible.
 :::

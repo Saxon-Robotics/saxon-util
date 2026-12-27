@@ -187,9 +187,7 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
   }
 
   private void updateMotorInputs(MotorIOInputs inputs) {
-    inputs.connected =
-        BaseStatusSignal.refreshAll(velocity, voltage, statorCurrent, temp).isOK()
-            && position.getStatus().isOK();
+    inputs.connected = BaseStatusSignal.refreshAll(velocity, voltage, statorCurrent, temp).isOK();
     inputs.appliedVoltage = voltage.getValueAsDouble();
     inputs.statorCurrentAmps = statorCurrent.getValueAsDouble();
     inputs.tempCelsius = temp.getValueAsDouble();
@@ -209,17 +207,21 @@ public class MotorIOTalonFX implements AutoCloseable, RollerIO, PivotIO, LinearS
 
   @Override
   public void updateInputs(PivotIOInputs inputs) {
-    position.refresh();
-    inputs.positionDeg = position.getValue().in(Degrees);
     updateMotorInputs(inputs);
+    if (!position.refresh().getStatus().isOK()) {
+      inputs.connected = false;
+    }
+    inputs.positionDeg = position.getValue().in(Degrees);
     inputs.velocityDegPerSec = velocity.getValue().in(DegreesPerSecond);
   }
 
   @Override
   public void updateInputs(LinearSystemIOInputs inputs) {
-    position.refresh();
-    inputs.positionRad = position.getValue().in(Radians);
     updateMotorInputs(inputs);
+    if (!position.refresh().getStatus().isOK()) {
+      inputs.connected = false;
+    }
+    inputs.positionRad = position.getValue().in(Radians);
     inputs.velocityRadPerSec = velocity.getValue().in(RadiansPerSecond);
   }
 

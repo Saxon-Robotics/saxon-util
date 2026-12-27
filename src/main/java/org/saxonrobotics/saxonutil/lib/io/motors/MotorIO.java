@@ -62,6 +62,16 @@ public interface MotorIO {
       int numStages,
       double minHeightMeters,
       double maxHeightMeters) {
+    public LinearMechanismConstraints {
+      if (numStages <= 0) {
+        throw new IllegalArgumentException("numStages must be greater than zero: " + numStages);
+      }
+      if (!Double.isFinite(drumRadiusMeters) || drumRadiusMeters <= 0) {
+        throw new IllegalArgumentException(
+            "drumRadiusMeters must be finite and positive: " + drumRadiusMeters);
+      }
+    }
+
     /**
      * Creates constraints for a single-stage linear mechanism.
      *
@@ -105,6 +115,18 @@ public interface MotorIO {
    * @param output Output of the motor. This will not take gear ratios into account.
    */
   default void setOutput(int slot, double output) {}
+
+  /**
+   * Run a configured custom callback.
+   *
+   * @param slot The zero-indexed slot of the request based on the order of configuration. This is
+   *     shared between custom requests and callbacks.
+   * @deprecated Use {@link Motor#runCallback} instead.
+   */
+  @Deprecated(forRemoval = true)
+  default void runCallback(int slot) {
+    setOutput(slot, 0);
+  }
 
   /** Stops the motor in coast mode. */
   default void coast() {}

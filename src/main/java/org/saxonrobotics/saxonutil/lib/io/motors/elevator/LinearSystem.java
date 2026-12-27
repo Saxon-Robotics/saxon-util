@@ -46,6 +46,7 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
   }
 
   /** {@inheritDoc} */
+  @Override
   public void periodic() {
     io.updateInputs(inputs);
     Logger.processInputs(name, inputs);
@@ -168,10 +169,10 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
     private final LinearSystemIO io;
     private EncoderIO encoderIO = null;
     private BooleanSupplier brakeMode = () -> true;
-    private boolean customPositionFunctions = false;
     private Function<Distance, Angle> distanceToAngle;
     private Function<Angle, Distance> angleToDistance;
     private int stages = 1;
+    private boolean motionConversionConfigured = false;
     private boolean visualized = false;
 
     /**
@@ -227,13 +228,19 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
         throw new IllegalArgumentException(
             "drumRadiusMeters must be finite and positive: " + drumRadiusMeters);
       }
+      if (motionConversionConfigured) {
+        throw new IllegalStateException("Motion conversion has already been configured");
+      }
       this.stages = numStages;
       // don't override if manually set
-      if (!customPositionFunctions) {
+      if (distanceToAngle == null) {
         distanceToAngle =
             distance -> Radians.of(distance.in(Meters) / drumRadiusMeters / numStages);
+      }
+      if (angleToDistance == null) {
         angleToDistance = angle -> Meters.of(numStages * angle.in(Radians) * drumRadiusMeters);
       }
+      motionConversionConfigured = true;
       return this;
     }
 
@@ -248,13 +255,13 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
         Function<Distance, Angle> distanceToAngle, Function<Angle, Distance> angleToDistance) {
       this.distanceToAngle = distanceToAngle;
       this.angleToDistance = angleToDistance;
-      customPositionFunctions = true;
       return this;
     }
 
     /**
-     * Automatically set up visualization for this mechanism. The number of stages and drum radius
-     * must be set in order for this method to work.
+     * Automatically set up visualization for this mechanism. Motion conversion or custom position
+     * functions must be configured in order for this method to work. If the number of stages wasn't
+     * set, visualization will default to single-stage.
      *
      * @return The modified {@link Builder} object for method chaining.
      * @throws IllegalStateException if {@link LinearSystem.Builder#configureMotionConversion} was
@@ -274,9 +281,9 @@ public class LinearSystem extends Motor<LinearSystemIO, LinearSystemIOInputsAuto
      * the final method call in the builder chain.
      */
     public LinearSystem build() {
-      // reset # of stages to 0 so visualizedComponents is empty
       int numStages = stages;
       if (!visualized) {
+        // reset # of stages to 0 so visualizedComponents is empty
         numStages = 0;
       }
       return new LinearSystem(
