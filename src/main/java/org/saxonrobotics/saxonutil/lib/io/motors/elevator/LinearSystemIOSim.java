@@ -27,6 +27,17 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   private boolean velocityControl = false;
   private double lastSetpointVelocityRPS = 0.0;
 
+  /**
+   * Constructs a simulated elevator.
+   *
+   * @param gearbox The motor model, including the number of motors driving the mechanism.
+   * @param constraints The physical constraints of the mechanism.
+   * @param kP The proportional gain of the simulation controller, in volts per rotation.
+   * @param kD The derivative gain of the simulation controller.
+   * @param numFollowers The number of follower motors to simulate.
+   * @param velocityController An optional PID controller for velocity control, or {@code null} to
+   *     disable velocity control.
+   */
   public LinearSystemIOSim(
       DCMotor gearbox,
       LinearMechanismConstraints constraints,
@@ -49,6 +60,15 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     this.velocityController = velocityController;
   }
 
+  /**
+   * Constructs a simulated elevator without velocity control.
+   *
+   * @param gearbox The motor model, including the number of motors driving the mechanism.
+   * @param constraints The physical constraints of the mechanism.
+   * @param kP The proportional gain of the simulation controller, in volts per rotation.
+   * @param kD The derivative gain of the simulation controller.
+   * @param numFollowers The number of follower motors to simulate.
+   */
   public LinearSystemIOSim(
       DCMotor gearbox,
       LinearMechanismConstraints constraints,
@@ -143,11 +163,20 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     isClosedLoop = true;
   }
 
+  /**
+   * Run the mechanism at a velocity.
+   *
+   * @param rps The target velocity in mechanism rotations per second.
+   * @throws IllegalStateException if this simulation was created without a velocity PID controller
+   */
   @Override
   public void setVelocity(double rps) {
-    if (velocityController == null) return;
+    if (velocityController == null) {
+      throw new IllegalStateException(
+          "LinearSystemIOSim must be instantiated with a velocity PID controller to use velocity control");
+    }
     if (!isClosedLoop || !velocityControl) {
-      pid.reset();
+      velocityController.reset();
     }
     this.targetVelocityRPS = rps;
     this.velocityControl = true;
@@ -160,6 +189,9 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     pid.reset();
     if (profiledPID != null) {
       profiledPID.reset(angle.in(Rotations), 0.0);
+    }
+    if (velocityController != null) {
+      velocityController.reset();
     }
     lastSetpointVelocityRPS = 0.0;
   }

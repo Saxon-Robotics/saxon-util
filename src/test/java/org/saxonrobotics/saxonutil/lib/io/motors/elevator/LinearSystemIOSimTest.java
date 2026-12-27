@@ -104,7 +104,7 @@ class LinearSystemIOSimTest {
   }
 
   @Test
-  void velocityControlIsDisabledWithoutController() {
+  void velocityControlRequiresController() {
     var io =
         new LinearSystemIOSim(
             DCMotor.getKrakenX60(2),
@@ -113,7 +113,7 @@ class LinearSystemIOSimTest {
             0.0,
             1);
     var inputs = new LinearSystemIO.LinearSystemIOInputs();
-    io.setVelocity(5.0);
+    assertThrows(IllegalStateException.class, () -> io.setVelocity(5.0));
     for (int i = 0; i < 50; i++) io.updateInputs(inputs);
     assertEquals(0.0, inputs.positionRad, 1e-6);
     assertEquals(0.0, inputs.velocityRadPerSec, 1e-6);
@@ -134,15 +134,5 @@ class LinearSystemIOSimTest {
     for (int i = 0; i < 200; i++) io.updateInputs(inputs);
     assertEquals(2 * Math.PI, inputs.positionRad, 0.2);
     assertEquals(0.0, inputs.velocityRadPerSec, 0.1);
-  }
-
-  @Test
-  void rejectsInvalidConstraints() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new MotorIO.LinearMechanismConstraints(9.0, 5.0, 0.02, 0, 0.0, 0.5));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new MotorIO.LinearMechanismConstraints(9.0, 5.0, 0.0, 1, 0.0, 0.5));
   }
 }

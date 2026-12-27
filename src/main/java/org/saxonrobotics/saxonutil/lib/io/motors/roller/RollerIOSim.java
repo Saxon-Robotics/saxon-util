@@ -10,6 +10,16 @@ import org.wpilib.simulation.FlywheelSim;
 public class RollerIOSim extends MotorIOSim implements RollerIO {
   private final FlywheelSim sim;
 
+  /**
+   * Constructs a simulated roller.
+   *
+   * @param motorModel The motor model, including the number of motors driving the roller.
+   * @param constraints The physical constraints of the mechanism. Only the reduction and moment of
+   *     inertia are used.
+   * @param kP The proportional gain of the simulation controller, in volts per rotation per second.
+   * @param kD The derivative gain of the simulation controller.
+   * @param numFollowers The number of follower motors to simulate.
+   */
   public RollerIOSim(
       DCMotor motorModel,
       RotationalMechanismConstraints constraints,
@@ -40,6 +50,9 @@ public class RollerIOSim extends MotorIOSim implements RollerIO {
 
   @Override
   public void setVelocity(double rps) {
+    if (!isClosedLoop) {
+      pid.reset();
+    }
     pid.setSetpoint(rps);
     isClosedLoop = true;
   }

@@ -56,6 +56,10 @@ LinearSystemIO io =
 
 Each follower receives a copy of the leader's configuration with its follower settings applied. The two arrays must have the same length.
 
+:::note
+All followers must be on the same CAN bus as the leader. The constructor uses the leader's CAN port for every follower; there is no separate CAN port setting for each follower.
+:::
+
 ## Gear Ratios
 
 The `MotorIOSparkMax` constructor takes the gear ratio as the number of motor rotations per rotation of the mechanism. Positions and velocities read from a mechanism (`Roller`, `Pivot`, or `LinearSystem`) are measured at the **mechanism**, and setpoints are converted automatically. No gear ratio math is needed in robot code:
@@ -172,14 +176,14 @@ RollerIO io =
 Roller roller = new Roller("Gripper", io);
 
 // Run the custom request at 50% output
-roller.getIO().setOutput(0, 0.5);
+roller.runCustom(0, 0.5);
 
 // Run the callback
-roller.getIO().runCallback(1);
+roller.runCallback(1);
 ```
 
-Requests and callbacks share the same set of indices, which are numbered from zero in the order that they are added.
+Requests and callbacks share the same set of indices, which are numbered from zero in the order that they are added. The mechanism methods `runCustom(slot, output)` and `runCallback(slot)` run the configured request or callback directly, so you do not need to access the IO object with `getIO()`. `runCallback` calls the configured callback with an output of `0.0`, which callbacks added with `addCallback` ignore.
 
-:::danger
-Custom requests bypass [over-temperature protection](../mechanisms/common.md#over-temperature-protection), do not update the logged control mode, and do not apply gear ratios to their output.
+:::info
+Custom requests respect [over-temperature protection](../mechanisms/common.md#over-temperature-protection) and log the mechanism's control mode as `CUSTOM`, but do not automatically apply gear ratios to their output.
 :::

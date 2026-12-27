@@ -13,6 +13,15 @@ import org.wpilib.units.measure.Angle;
 public class PivotIOSim extends MotorIOSim implements PivotIO {
   private final SingleJointedArmSim sim;
 
+  /**
+   * Constructs a simulated pivot.
+   *
+   * @param motorModel The motor model, including the number of motors driving the pivot.
+   * @param constraints The physical constraints of the mechanism.
+   * @param kP The proportional gain of the simulation controller, in volts per rotation.
+   * @param kD The derivative gain of the simulation controller.
+   * @param numFollowers The number of follower motors to simulate.
+   */
   public PivotIOSim(
       DCMotor motorModel,
       RotationalMechanismConstraints constraints,
@@ -48,6 +57,9 @@ public class PivotIOSim extends MotorIOSim implements PivotIO {
 
   @Override
   public void setPosition(Angle angle) {
+    if (!isClosedLoop) {
+      pid.reset();
+    }
     pid.setSetpoint(angle.in(Rotations));
     isClosedLoop = true;
   }
@@ -55,5 +67,6 @@ public class PivotIOSim extends MotorIOSim implements PivotIO {
   @Override
   public void resetPosition(Angle angle) {
     sim.setState(angle.in(Radians), 0.0);
+    pid.reset();
   }
 }
