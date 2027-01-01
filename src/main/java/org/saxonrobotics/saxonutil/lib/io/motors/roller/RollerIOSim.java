@@ -3,7 +3,7 @@ package org.saxonrobotics.saxonutil.lib.io.motors.roller;
 import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOSim;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.system.Models;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.simulation.FlywheelSim;
 
 /** Simulated roller IO backed by {@link FlywheelSim}. */
@@ -29,7 +29,7 @@ public class RollerIOSim extends MotorIOSim implements RollerIO {
     super(kP, kD, numFollowers);
     sim =
         new FlywheelSim(
-            Models.flywheelFromPhysicalConstants(
+            Models.angularVelocityFromPhysicalConstants(
                 motorModel, constraints.moi(), constraints.reduction()),
             motorModel);
   }
@@ -39,13 +39,15 @@ public class RollerIOSim extends MotorIOSim implements RollerIO {
     if (isClosedLoop) {
       appliedVoltage =
           Math.clamp(
-              pid.calculate(Units.radiansToRotations(sim.getAngularVelocity())), -12.0, 12.0);
+              pid.calculate(UnitConversions.radiansToRotations(sim.getAngularVelocity())),
+              -12.0,
+              12.0);
     }
     updateMotorInputs(inputs);
     sim.setInputVoltage(appliedVoltage);
     sim.update(0.02);
-    inputs.velocityRPS = Units.radiansToRotations(sim.getAngularVelocity());
-    inputs.statorCurrentAmps = sim.getCurrentDraw();
+    inputs.velocityRPS = UnitConversions.radiansToRotations(sim.getAngularVelocity());
+    inputs.statorCurrentAmps = sim.getMotorCurrent();
   }
 
   @Override
