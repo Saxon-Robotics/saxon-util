@@ -9,10 +9,7 @@ import org.wpilib.command3.button.CommandGenericHID;
 import org.wpilib.command3.button.CommandXboxController;
 import org.wpilib.driverstation.GenericHID;
 
-/**
- * This class contains methods that are used throughout the codebase and are not bound to one
- * subsystem or class.
- */
+/** Utility class to manage controller rumble requests with a priority system. */
 public final class LegacyRumbleUtil {
   public record RumbleRequest(double left, double right, int priority, boolean isTriggerRumble)
       implements Comparable<RumbleRequest> {
@@ -39,10 +36,10 @@ public final class LegacyRumbleUtil {
     }
   }
 
-  private static CommandGenericHID driverController;
-  private static CommandGenericHID operatorController;
-  private static final PriorityQueue<QueuedRumble> driverRumble = new PriorityQueue<>();
-  private static final PriorityQueue<QueuedRumble> operatorRumble = new PriorityQueue<>();
+  private static GenericHID driverController;
+  private static GenericHID operatorController;
+  private static PriorityQueue<QueuedRumble> driverRumble;
+  private static PriorityQueue<QueuedRumble> operatorRumble;
   private static long nextSequence = 0;
 
   /**
@@ -57,19 +54,93 @@ public final class LegacyRumbleUtil {
    */
   @Setter private static Consumer<RumbleRequest[]> operatorLoggingCallback;
 
-  public static void setControllers(CommandGenericHID driver, CommandGenericHID operator) {
+  public static void setControllers(GenericHID driver, GenericHID operator) {
+    // Clear rumble on old controllers
+    if (driverController != null) {
+      clearRumble(driverController);
+    }
+    if (operatorController != null) {
+      clearRumble(operatorController);
+    }
+    // Set new controllers
     driverController = driver;
     operatorController = operator;
-    updateDriverRumble();
-    updateOperatorRumble();
+    // Instantiate queues if necessary
+    if (driverRumble == null) {
+      driverRumble = new PriorityQueue<>();
+    }
+    if (operatorRumble == null) {
+      operatorRumble = new PriorityQueue<>();
+    }
+    // Update new controllers with current rumble state if new ones were provided
+    if (driverController != null) {
+      updateDriverRumble();
+    }
+    if (operatorController != null) {
+      updateOperatorRumble();
+    }
+  }
+
+  public static void setControllers(CommandGenericHID driver, CommandGenericHID operator) {
+    setControllers(
+        driver == null ? null : driver.getHID(), operator == null ? null : operator.getHID());
   }
 
   public static void setControllers(CommandGamepad driver, CommandGamepad operator) {
-    setControllers(driver.getHID(), operator.getHID());
+    setControllers(
+        driver == null ? null : driver.getHID(), operator == null ? null : operator.getHID());
   }
 
   public static void setControllers(CommandXboxController driver, CommandXboxController operator) {
-    setControllers(driver.getHID(), operator.getHID());
+    setControllers(
+        driver == null ? null : driver.getHID(), operator == null ? null : operator.getHID());
+  }
+
+  /** Request driver controller rumble. */
+  public static void requestDriverRumble(RumbleRequest request) {
+    checkInitialized(driverController);
+    if (request == null) return;
+    if (enqueue(driverRumble, request)) {
+      updateDriverRumble();
+    }
+  }
+
+  /** Request operator controller rumble. */
+  public static void requestOperatorRumble(RumbleRequest request) {
+    checkInitialized(operatorController);
+    if (request == null) return;
+    if (enqueue(operatorRumble, request)) {
+      updateOperatorRumble();
+    }
+  }
+
+  /** Stop driver controller rumble. */
+  public static void stopDriverRumble(RumbleRequest request) {
+    checkInitialized(driverController);
+    if (request == null) return;
+    if (driverRumble.removeIf(queued -> queued.request().equals(request))) {
+      updateDriverRumble();
+    }
+  }
+
+  /** Stop operator controller rumble. */
+  public static void stopOperatorRumble(RumbleRequest request) {
+    checkInitialized(operatorController);
+    if (request == null) return;
+    if (operatorRumble.removeIf(queued -> queued.request().equals(request))) {
+      updateOperatorRumble();
+    }
+  }
+
+  private static void checkInitialized(GenericHID controller) {
+    if (controller == null) throw new IllegalStateException("Controller is uninitialized");
+  }
+
+  private static void clearRumble(GenericHID controller) {
+    controller.setRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0.0);
+    controller.setRumble(GenericHID.RumbleType.RIGHT_RUMBLE, 0.0);
+    controller.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, 0.0);
+    controller.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, 0.0);
   }
 
   private static boolean enqueue(PriorityQueue<QueuedRumble> queue, RumbleRequest request) {
@@ -80,48 +151,6 @@ public final class LegacyRumbleUtil {
     }
     queue.offer(new QueuedRumble(request, nextSequence++));
     return true;
-  }
-
-  private static RumbleRequest[] sortedSnapshot(PriorityQueue<QueuedRumble> queue) {
-    QueuedRumble[] queued = queue.toArray(new QueuedRumble[0]);
-    Arrays.sort(queued);
-    RumbleRequest[] requests = new RumbleRequest[queued.length];
-    for (int i = 0; i < queued.length; i++) {
-      requests[i] = queued[i].request();
-    }
-    return requests;
-  }
-
-  /** Request driver controller rumble. */
-  public static void requestDriverRumble(RumbleRequest request) {
-    if (request == null) return;
-    if (enqueue(driverRumble, request)) {
-      updateDriverRumble();
-    }
-  }
-
-  /** Stop driver controller rumble. */
-  public static void stopDriverRumble(RumbleRequest request) {
-    if (request == null) return;
-    if (driverRumble.removeIf(queued -> queued.request().equals(request))) {
-      updateDriverRumble();
-    }
-  }
-
-  /** Request operator controller rumble. */
-  public static void requestOperatorRumble(RumbleRequest request) {
-    if (request == null) return;
-    if (enqueue(operatorRumble, request)) {
-      updateOperatorRumble();
-    }
-  }
-
-  /** Stop operator controller rumble. */
-  public static void stopOperatorRumble(RumbleRequest request) {
-    if (request == null) return;
-    if (operatorRumble.removeIf(queued -> queued.request().equals(request))) {
-      updateOperatorRumble();
-    }
   }
 
   /** Update driver controller rumbles based on current queue head */
@@ -180,5 +209,15 @@ public final class LegacyRumbleUtil {
       operatorController.setRumble(GenericHID.RumbleType.LEFT_TRIGGER_RUMBLE, 0.0);
       operatorController.setRumble(GenericHID.RumbleType.RIGHT_TRIGGER_RUMBLE, 0.0);
     }
+  }
+
+  private static RumbleRequest[] sortedSnapshot(PriorityQueue<QueuedRumble> queue) {
+    QueuedRumble[] queued = queue.toArray(new QueuedRumble[0]);
+    Arrays.sort(queued);
+    RumbleRequest[] requests = new RumbleRequest[queued.length];
+    for (int i = 0; i < queued.length; i++) {
+      requests[i] = queued[i].request();
+    }
+    return requests;
   }
 }
