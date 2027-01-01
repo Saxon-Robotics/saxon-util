@@ -10,7 +10,7 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.controller.ElevatorFeedforward;
 import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.system.DCMotor;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 
 class LinearSystemIOSimTest {
   @BeforeAll
@@ -72,7 +72,7 @@ class LinearSystemIOSimTest {
     var inputs = new LinearSystemIO.LinearSystemIOInputs();
     io.setVelocity(0.5);
     for (int i = 0; i < 50; i++) io.updateInputs(inputs);
-    double rps = Units.radiansToRotations(inputs.velocityRadPerSec);
+    double rps = UnitConversions.radiansToRotations(inputs.velocityRadPerSec);
     assertTrue(inputs.positionRad > 0, "position should increase");
     assertEquals(0.5, rps, 0.05);
   }

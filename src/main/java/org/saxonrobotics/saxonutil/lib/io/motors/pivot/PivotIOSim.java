@@ -5,7 +5,7 @@ import static org.wpilib.units.Units.Rotations;
 
 import org.saxonrobotics.saxonutil.lib.io.motors.MotorIOSim;
 import org.wpilib.math.system.DCMotor;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.simulation.SingleJointedArmSim;
 import org.wpilib.units.measure.Angle;
 
@@ -45,14 +45,15 @@ public class PivotIOSim extends MotorIOSim implements PivotIO {
   public void updateInputs(PivotIOInputs inputs) {
     if (isClosedLoop) {
       appliedVoltage =
-          Math.clamp(pid.calculate(Units.radiansToRotations(sim.getAngle())), -12.0, 12.0);
+          Math.clamp(
+              pid.calculate(UnitConversions.radiansToRotations(sim.getAngle())), -12.0, 12.0);
     }
     updateMotorInputs(inputs);
     sim.setInputVoltage(appliedVoltage);
     sim.update(0.02);
-    inputs.positionDeg = Units.radiansToDegrees(sim.getAngle());
-    inputs.velocityDegPerSec = Units.radiansToDegrees(sim.getVelocity());
-    inputs.statorCurrentAmps = sim.getCurrentDraw();
+    inputs.positionDeg = UnitConversions.radiansToDegrees(sim.getAngle());
+    inputs.velocityDegPerSec = UnitConversions.radiansToDegrees(sim.getVelocity());
+    inputs.statorCurrentAmps = sim.getMotorCurrent();
   }
 
   @Override

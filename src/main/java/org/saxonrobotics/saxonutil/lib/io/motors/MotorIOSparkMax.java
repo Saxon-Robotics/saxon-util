@@ -18,7 +18,7 @@ import org.saxonrobotics.saxonutil.lib.io.motors.pivot.PivotIO;
 import org.saxonrobotics.saxonutil.lib.io.motors.roller.RollerIO;
 import org.saxonrobotics.saxonutil.lib.io.sensors.encoder.EncoderIO;
 import org.wpilib.hardware.bus.CANPort;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.units.measure.Angle;
 
 /** Motor IO implementation backed by a REV SPARK MAX motor controller. */
@@ -234,7 +234,8 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
     sparkStickyFault = false;
     ifOk(
         leaderEncoder::getPosition,
-        value -> inputs.positionDeg = Units.rotationsToDegrees(value) / rotorToMechanismRatio);
+        value ->
+            inputs.positionDeg = UnitConversions.rotationsToDegrees(value) / rotorToMechanismRatio);
     ifOk(
         leaderEncoder::getVelocity,
         value ->
@@ -248,12 +249,14 @@ public class MotorIOSparkMax implements RollerIO, PivotIO, LinearSystemIO {
     sparkStickyFault = false;
     ifOk(
         leaderEncoder::getPosition,
-        value -> inputs.positionRad = Units.rotationsToRadians(value) / rotorToMechanismRatio);
+        value ->
+            inputs.positionRad = UnitConversions.rotationsToRadians(value) / rotorToMechanismRatio);
     ifOk(
         leaderEncoder::getVelocity,
         value ->
             inputs.velocityRadPerSec =
-                Units.rotationsPerMinuteToRadiansPerSecond(value) / rotorToMechanismRatio);
+                UnitConversions.rotationsPerMinuteToRadiansPerSecond(value)
+                    / rotorToMechanismRatio);
     updateMotorInputs(inputs);
   }
 

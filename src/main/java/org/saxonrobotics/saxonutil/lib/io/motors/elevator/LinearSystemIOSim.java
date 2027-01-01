@@ -9,7 +9,7 @@ import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.controller.ProfiledPIDController;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.trajectory.TrapezoidProfile;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.simulation.ElevatorSim;
 import org.wpilib.units.measure.Angle;
 
@@ -110,7 +110,7 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     if (isClosedLoop) {
       if (velocityControl) {
         double currentVelocityRot =
-            Units.radiansToRotations(carriageMetersToRad(sim.getVelocity()));
+            UnitConversions.radiansToRotations(carriageMetersToRad(sim.getVelocity()));
         double pidOutput = velocityController.calculate(currentVelocityRot, targetVelocityRPS);
         double feedforwardVoltage =
             feedforward != null
@@ -119,7 +119,7 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
         appliedVoltage = Math.clamp(pidOutput + feedforwardVoltage, -12, 12);
       } else {
         double currentPositionRot =
-            Units.radiansToRotations(carriageMetersToRad(sim.getPosition()));
+            UnitConversions.radiansToRotations(carriageMetersToRad(sim.getPosition()));
         double pidOutput;
         double currentVelocityMPS = 0.0;
         double nextVelocityMPS = 0.0;
@@ -144,14 +144,16 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
     sim.update(0.020);
     inputs.positionRad = carriageMetersToRad(sim.getPosition());
     inputs.velocityRadPerSec = carriageMetersToRad(sim.getVelocity());
-    inputs.statorCurrentAmps = sim.getCurrentDraw();
+    inputs.statorCurrentAmps = sim.getMotorCurrent();
   }
 
   @Override
   public void setPosition(Angle angle) {
     if (!isClosedLoop || velocityControl) {
-      double currentPositionRot = Units.radiansToRotations(carriageMetersToRad(sim.getPosition()));
-      double currentVelocityRot = Units.radiansToRotations(carriageMetersToRad(sim.getVelocity()));
+      double currentPositionRot =
+          UnitConversions.radiansToRotations(carriageMetersToRad(sim.getPosition()));
+      double currentVelocityRot =
+          UnitConversions.radiansToRotations(carriageMetersToRad(sim.getVelocity()));
       pid.reset();
       if (profiledPID != null) {
         profiledPID.reset(currentPositionRot, currentVelocityRot);
@@ -207,6 +209,6 @@ public class LinearSystemIOSim extends MotorIOSim implements LinearSystemIO {
   }
 
   private double rotationsToCarriageMeters(double rotations) {
-    return radsToCarriageMeters(Units.rotationsToRadians(rotations));
+    return radsToCarriageMeters(UnitConversions.rotationsToRadians(rotations));
   }
 }
